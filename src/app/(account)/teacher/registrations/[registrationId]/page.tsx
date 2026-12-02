@@ -102,12 +102,18 @@ async function Registration({ params }: { params: Params }) {
           <Row label="Address">
             <span className="whitespace-pre-line">{d.address}</span>
           </Row>
-          <Row label="Preferred days">
-            {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
-              .map((w) => WEEKDAY_LABELS[w])
-              .join(", ")}
-          </Row>
-          <Row label="Preferred times (IST)">{d.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
+          {d.preferredBatchId ? (
+            <Row label="Chosen batch">{batches.find((b) => b.id === d.preferredBatchId)?.name ?? "Selected at enrolment (no longer available)"}</Row>
+          ) : (
+            <>
+              <Row label="Preferred days">
+                {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
+                  .map((w) => WEEKDAY_LABELS[w])
+                  .join(", ")}
+              </Row>
+              <Row label="Preferred times (IST)">{d.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
+            </>
+          )}
           {d.notes && (
             <Row label="Notes">
               <span className="whitespace-pre-line">{d.notes}</span>
@@ -176,11 +182,16 @@ async function Registration({ params }: { params: Params }) {
             ) : (
               <AssignBatchForm
                 registrationId={r.id}
+                defaultBatchId={d.preferredBatchId}
                 batches={batches.map((b) => ({
                   id: b.id,
                   disabled: false,
                   label: `${b.name} — ${b.schedule || "no schedule"} — ${b.memberCount} learner${b.memberCount === 1 ? "" : "s"}${
-                    b.weekly && b.weekly.days.some((w) => d.preferredDays.includes(w)) ? " — matches preferred days" : ""
+                    b.id === d.preferredBatchId
+                      ? " — student's choice"
+                      : b.weekly && b.weekly.days.some((w) => d.preferredDays.includes(w))
+                        ? " — matches preferred days"
+                        : ""
                   }`,
                 }))}
               />

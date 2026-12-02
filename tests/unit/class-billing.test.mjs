@@ -27,11 +27,9 @@ import {
   monthLines,
   monthlyInvoiceDate,
   monthlyInvoiceFromMs,
-  MAX_BATCH_CAPACITY,
   monthlyInvoiceId,
   monthlyPaymentDeadline,
   nextPeriod,
-  parseCapacity,
   parsePolicy,
   payableAmount,
   paymentPurposeLabel,
@@ -319,11 +317,12 @@ describe("old dues (before November 2026)", () => {
 });
 
 describe("batches and policy", () => {
-  test("capacity ≤ 5, enforced", () => {
-    assert.equal(MAX_BATCH_CAPACITY, 5);
-    assert.equal(parseCapacity("6"), null);
+  test("capacity (set by the course) is enforced per batch, with multi-seat support", () => {
     assert.match(canAddMember({ capacity: 5, memberCount: 5, status: "active" }), /full/);
     assert.equal(canAddMember({ capacity: 5, memberCount: 4, status: "active" }), null);
+    assert.match(canAddMember({ capacity: 5, memberCount: 4, status: "active" }, 2), /place/);
+    assert.equal(canAddMember({ capacity: 5, memberCount: 3, status: "active" }, 2), null);
+    assert.match(canAddMember({ capacity: 5, memberCount: 0, status: "archived" }), /archived/);
   });
   test("policy parsing", () => {
     assert.deepEqual(parsePolicy({ batchStudentCancelled: "billable" }).value, DEFAULT_POLICY);

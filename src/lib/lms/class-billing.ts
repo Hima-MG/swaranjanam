@@ -545,9 +545,20 @@ export function legacyDuesCleared(record: { status: string; verifiedBy: string |
 
 // --- Batches ------------------------------------------------------------------------------------------------
 
-/** Batches have no maximum size: the only reason a learner cannot be added is an archived batch. */
-export function canAddMember(batch: { status: string }): string | null {
-  return batch.status !== "active" ? "This batch is archived." : null;
+/**
+ * Whether a learner (or, for Learn Together, two learners sharing one login —
+ * `seats` = 2) can be added to a batch: it must be active and have room for
+ * `seats` more, against the capacity the batch's course is configured for
+ * (course-pricing.ts batchCapacityOf; the caller attaches it to `batch`).
+ */
+export function canAddMember(batch: { capacity: number; memberCount: number; status: string }, seats = 1): string | null {
+  if (batch.status !== "active") return "This batch is archived.";
+  if (batch.memberCount + seats > batch.capacity) {
+    return batch.memberCount >= batch.capacity
+      ? `This batch is full (${batch.capacity} learners).`
+      : `This batch has ${batch.capacity - batch.memberCount} place(s) left; this enrolment needs ${seats}.`;
+  }
+  return null;
 }
 
 export function batchMemberId(batchId: string, studentId: string): string {

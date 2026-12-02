@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/loading-state";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  classTypeOf,
   isSharedEnrolment,
   REGISTRATION_LIMITS,
   SHARED_LEARNER_COUNT,
@@ -23,6 +24,15 @@ import {
   type TimeRange,
 } from "@/lib/lms/registration";
 import type { ActionResult } from "@/lib/lms/types";
+
+/** A course's active batch, live from Batch Management (never hardcoded). */
+export interface BatchOption {
+  id: string;
+  /** "Tuesday & Saturday, 19:00–20:00 IST". */
+  schedule: string;
+  seatsAvailable: number;
+  full: boolean;
+}
 
 /** Server Action that saves the registration (signed-in student or guest); the server re-validates everything. */
 export type SaveRegistrationAction = (
@@ -139,6 +149,7 @@ export function RegistrationForm({
   defaultEmail = "",
   emailLocked = false,
   fixedSchedule = false,
+  batches = [],
 }: {
   slug: string;
   options: EnrolmentOption[];
@@ -151,15 +162,20 @@ export function RegistrationForm({
   emailLocked?: boolean;
   /** Special Programme: the sessions are already scheduled (no preferred days/times). */
   fixedSchedule?: boolean;
+  /** The course's active batches, live from Batch Management. When any exist, batch class types pick one of these instead of free-text preferred days/times. */
+  batches?: BatchOption[];
 }) {
   const router = useRouter();
   const { pending, error, fieldErrors, run } = useServerAction();
   const d = initial?.details;
   const [times, setTimes] = useState<TimeRange[]>(d?.preferredTimes.length ? d.preferredTimes : [{ start: "", end: "" }]);
+  const [preferredBatchId, setPreferredBatchId] = useState<string | null>(d?.preferredBatchId ?? (batches.find((b) => !b.full)?.id ?? null));
   const [type, setType] = useState<EnrolmentType>(initial?.type && options.some((o) => o.type === initial.type) ? initial.type : (options[0]?.type ?? "batch"));
   const shared = isSharedEnrolment(type);
   const solo = options.filter((o) => !isSharedEnrolment(o.type));
   const together = options.filter((o) => isSharedEnrolment(o.type));
+  // A real batch to choose from (instead of free-text preferred days/times), only for a batch class type.
+  const showBatchPicker = classTypeOf(type) === "batch" && batches.length > 0 && !fixedSchedule;
 
   const err = (name: string) => fieldErrors[name];
   const invalid = (name: string) => (fieldErrors[name] ? { "aria-invalid": true, "aria-describedby": `${name}-error` } : {});
@@ -188,6 +204,7 @@ export function RegistrationForm({
               address: value("address"),
               preferredDays: data.getAll("preferredDays").map(String),
               preferredTimes: times,
+              preferredBatchId: showBatchPicker ? preferredBatchId : null,
               notes: value("notes"),
             }),
           {
@@ -308,6 +325,38 @@ export function RegistrationForm({
           <Label htmlFor="notes">Notes (optional)</Label>
           <Textarea id="notes" name="notes" rows={3} maxLength={REGISTRATION_LIMITS.notes} defaultValue={d?.notes} placeholder="e.g. previous music training" />
         </div>
+      ) : showBatchPicker ? (
+        <fieldset disabled={pending} className="flex flex-col gap-4">
+          <legend className="mb-1 font-heading text-lg font-semibold text-brown">3. Choose a batch</legend>
+          <FormAlert tone="info">Your place is confirmed in this batch once your payment is verified, if it still has room — the academy will contact you otherwise.</FormAlert>
+          <div role="radiogroup" aria-label="Batch" className="flex flex-col gap-2" {...invalid("preferredBatchId")}>
+            {batches.map((b) => (
+              <label
+                key={b.id}
+                className={`flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm has-[:checked]:border-maroon has-[:checked]:ring-2 has-[:checked]:ring-maroon/20 ${b.full ? "opacity-60" : "cursor-pointer"}`}
+              >
+                <span className="flex items-center gap-2 font-medium text-brown">
+                  <input
+                    type="radio"
+                    name="preferredBatchIdChoice"
+                    value={b.id}
+                    checked={preferredBatchId === b.id}
+                    disabled={b.full}
+                    onChange={() => setPreferredBatchId(b.id)}
+                    className="size-4 accent-maroon"
+                  />
+                  {b.schedule}
+                </span>
+                <span className={b.full ? "text-destructive" : "text-muted-foreground"}>{b.full ? "Full" : `${b.seatsAvailable} seat${b.seatsAvailable === 1 ? "" : "s"} left`}</span>
+              </label>
+            ))}
+          </div>
+          <FieldError id="preferredBatchId-error" message={err("preferredBatchId")} />
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="notes">Notes (optional)</Label>
+            <Textarea id="notes" name="notes" rows={3} maxLength={REGISTRATION_LIMITS.notes} defaultValue={d?.notes} placeholder="e.g. previous music training" />
+          </div>
+        </fieldset>
       ) : (
       <fieldset disabled={pending} className="flex flex-col gap-4">
         <legend className="mb-1 font-heading text-lg font-semibold text-brown">3. Preferred days and times</legend>

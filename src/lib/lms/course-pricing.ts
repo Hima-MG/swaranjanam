@@ -52,6 +52,18 @@ export const EMPTY_SCHEDULE_INFO: CourseScheduleInfo = { days: [], timeSlots: []
 const paise = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 
 /**
+ * The capacity every batch of this course is held to (teacher-configured, 1 to
+ * MAX_BATCH_CAPACITY_SETTING; DEFAULT_BATCH_CAPACITY when unset or invalid).
+ * Pure, so it can be read from a course's stored pricing wherever a batch's
+ * available seats are computed (canAddMember callers, the public catalogue).
+ */
+export function batchCapacityOf(pricing: unknown): number {
+  const p = pricing && typeof pricing === "object" ? (pricing as Record<string, unknown>) : null;
+  const cap = typeof p?.batchCapacity === "number" && Number.isInteger(p.batchCapacity) ? p.batchCapacity : DEFAULT_BATCH_CAPACITY;
+  return Math.min(Math.max(cap, 1), MAX_BATCH_CAPACITY_SETTING);
+}
+
+/**
  * The pricing in force for a course: what a teacher saved, or — for a course
  * saved before course pricing existed — the academy's confirmed rates with both
  * class types offered.
@@ -72,7 +84,7 @@ export function effectiveCoursePricing(stored: unknown, confirmed: { batchMinor:
   }
   const batchEnabled = p.batchEnabled === true && paise(p.batchMinor);
   const individualEnabled = p.individualEnabled === true && paise(p.individualMinor);
-  const cap = typeof p.batchCapacity === "number" && Number.isInteger(p.batchCapacity) ? p.batchCapacity : DEFAULT_BATCH_CAPACITY;
+  const cap = batchCapacityOf(p);
   return {
     batchEnabled,
     individualEnabled,
@@ -81,7 +93,7 @@ export function effectiveCoursePricing(stored: unknown, confirmed: { batchMinor:
     // Saved before Learn Together rates were per course: the academy's confirmed shared rates.
     sharedBatchMinor: batchEnabled ? (paise(p.sharedBatchMinor) ? p.sharedBatchMinor : SHARED_RATES.batchMinor) : null,
     sharedIndividualMinor: individualEnabled ? (paise(p.sharedIndividualMinor) ? p.sharedIndividualMinor : SHARED_RATES.individualMinor) : null,
-    batchCapacity: Math.min(Math.max(cap, 1), MAX_BATCH_CAPACITY_SETTING),
+    batchCapacity: cap,
     currency: "INR",
   };
 }

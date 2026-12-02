@@ -1,8 +1,10 @@
-// Firestore + Auth EMULATOR tests: batches have no maximum size. Exercises the real
-// transaction (addMemberTx/removeMemberTx), the real teacher Server Actions
-// (createBatch/addBatchMember/removeBatchMember), and the teacher-dashboard readers
-// (listBatches/getBatchDetail) at the scales called out when this restriction was
-// removed: 1, 50 and 100+ students in one batch.
+// Firestore + Auth EMULATOR tests: batch capacity is set per course (its
+// "Maximum batch capacity" pricing setting, 1-100), not a fixed per-batch
+// field. Exercises the real transaction (addMemberTx/removeMemberTx), the
+// real teacher Server Actions (createBatch/addBatchMember/removeBatchMember),
+// the teacher-dashboard readers (listBatches/getBatchDetail), and the public
+// seat-counting read (publicBatchesForCourse) at scale (1, 50, 100 students)
+// and at the capacity boundary.
 //
 // Run with: npm run test:emulator
 import assert from "node:assert/strict";
@@ -22,7 +24,7 @@ Object.assign(process.env, {
 
 const { getAdminDb, getAdminAuth } = await import("@/lib/firebase/admin");
 const { SESSION_COOKIE_NAME } = await import("@/lib/auth/constants");
-const { addMemberTx, createBatchRecord, mapBatch, listBatches, listTeachers, getBatchDetail } = await import("@/lib/lms/server/batches");
+const { addMemberTx, removeMemberTx, createBatchRecord, mapBatch, listBatches, listTeachers, getBatchDetail, publicBatchesForCourse } = await import("@/lib/lms/server/batches");
 const batchActions = await import("@/app/(account)/teacher/batch-actions");
 const { FieldValue } = await import("firebase-admin/firestore");
 
@@ -76,11 +78,15 @@ before(async () => {
   await realFetch(`http://${AUTH_HOST}/emulator/v1/projects/${PROJECT}/accounts`, { method: "DELETE" });
   teacher = await account("teacher", "teacher");
   teacher.role = "teacher";
-  await db.collection("courses").doc(course).set({ title: "Swara Foundation", slug: id("sf"), status: "published", teacherIds: [teacher.uid] });
+  // Capacity is set to the maximum (100) so the large-batch tests below keep exercising scale.
+  await db.collection("courses").doc(course).set({
+    title: "Swara Foundation", slug: id("sf"), status: "published", teacherIds: [teacher.uid],
+    pricing: { batchEnabled: true, batchMinor: 40_000, individualEnabled: true, individualMinor: 75_000, batchCapacity: 100 },
+  });
 });
 after(async () => { delete globalThis.__testCookies; await clearAll(); });
 
-describe("batches have no maximum size", () => {
+describe("batch capacity is set by the course, not a fixed per-batch limit", () => {
   test("a batch can be created and hold exactly 1 student, through the real Server Actions", async () => {
     actAs(teacher);
     const student = await account(`solo-${run}`, "student");
@@ -109,43 +115,78 @@ describe("batches have no maximum size", () => {
     assert.equal((await listBatches(teacher)).find((b) => b.id === batchId).memberCount, 50);
   });
 
-  test("a batch can hold 120 students (well past the old cap of 5), and more can still be added afterwards", async () => {
+  test("a batch can hold up to the course's configured capacity (100 here), and the 101st student is rejected", async () => {
     const batchId = await newBatch("hundred");
-    await addLearners(batchId, 120, "h");
-    assert.equal((await db.collection("batches").doc(batchId).get()).get("memberCount"), 120);
+    await addLearners(batchId, 100, "h");
+    assert.equal((await db.collection("batches").doc(batchId).get()).get("memberCount"), 100);
     const detail = await getBatchDetail(teacher, batchId);
-    assert.equal(detail.batch.memberCount, 120);
-    assert.equal(detail.members.length, 120);
+    assert.equal(detail.batch.memberCount, 100);
+    assert.equal(detail.members.length, 100);
+    assert.equal(detail.batch.capacity, 100);
+    assert.equal(detail.batch.seatsAvailable, 0);
 
-    // Adding more students to an already-large batch, through the real Server Action,
-    // keeps succeeding and the count is correct on the very next read (no page refresh needed).
+    // A batch already at the course's configured capacity refuses one more, through the real Server Action.
     actAs(teacher);
     const student1 = await account(`more1-${run}`, "student");
-    const student2 = await account(`more2-${run}`, "student");
-    const [extra1, extra2] = [student1.uid, student2.uid];
-    await Promise.all([extra1, extra2].map(enroll));
-    ok(await batchActions.addBatchMember(batchId, extra1));
-    ok(await batchActions.addBatchMember(batchId, extra2));
-    assert.equal((await getBatchDetail(teacher, batchId)).batch.memberCount, 122);
+    await enroll(student1.uid);
+    const rejected = await batchActions.addBatchMember(batchId, student1.uid);
+    assert.equal(rejected.ok, false);
+    assert.match(rejected.error, /full/);
 
-    // Removing students updates the count correctly and leaves the rest untouched.
-    ok(await batchActions.removeBatchMember(batchId, extra1, "test cleanup"));
+    // Removing a student frees a seat; the freed seat can then be filled.
+    const [first] = (await getBatchDetail(teacher, batchId)).members;
+    ok(await batchActions.removeBatchMember(batchId, first.studentId, "test cleanup"));
     const afterRemove = await getBatchDetail(teacher, batchId);
-    assert.equal(afterRemove.batch.memberCount, 121);
-    assert.equal(afterRemove.members.find((m) => m.studentId === extra1).status, "removed");
-    assert.equal(afterRemove.members.find((m) => m.studentId === extra2).status, "active");
+    assert.equal(afterRemove.batch.memberCount, 99);
+    assert.equal(afterRemove.batch.seatsAvailable, 1);
+    ok(await batchActions.addBatchMember(batchId, student1.uid));
+    assert.equal((await getBatchDetail(teacher, batchId)).batch.memberCount, 100);
 
     // Duplicate assignment is still refused, even in a batch this large.
-    await assert.rejects(addMemberTx(teacher, batchId, { uid: extra2, name: extra2 }), /already in this batch/);
+    await assert.rejects(addMemberTx(teacher, batchId, { uid: student1.uid, name: student1.uid }), /already in this batch/);
 
     // The teacher batches list and the batch detail page agree on the actual count.
-    assert.equal((await listBatches(teacher)).find((b) => b.id === batchId).memberCount, 121);
+    assert.equal((await listBatches(teacher)).find((b) => b.id === batchId).memberCount, 100);
   });
 
-  test("an existing batch saved before this change (with its old capacity field already at the old cap) still accepts new members", async () => {
-    // Simulates a pre-existing Firestore document: the old code wrote a `capacity` field
-    // and refused once memberCount reached it. That document is untouched here — this
-    // only checks that the server no longer reads `capacity` to block anyone.
+  test("a small-capacity course rejects an add past its configured capacity, with a clear error", async () => {
+    const smallCourse = id("small-course");
+    await db.collection("courses").doc(smallCourse).set({
+      title: "Little Swaras", slug: id("ls"), status: "published", teacherIds: [teacher.uid],
+      pricing: { batchEnabled: true, batchMinor: 40_000, individualEnabled: true, individualMinor: 75_000, batchCapacity: 2 },
+    });
+    const ref = db.collection("batches").doc(id("small-batch"));
+    await ref.set({ name: "Tiny batch", courseId: smallCourse, courseTitle: "Little Swaras", teacherId: teacher.uid, teacherName: "Teacher", schedule: "Sun 5 PM", meetUrl: "https://meet.google.com/abc-defg-hij", memberCount: 0, status: "active" });
+    const batchId = ref.id;
+    async function enrollInSmallCourse(studentId) {
+      await Promise.all([
+        db.collection("enrollments").doc(`${smallCourse}_${studentId}`).set({ id: `${smallCourse}_${studentId}`, studentId, courseId: smallCourse, status: "active", agreedFee: null, currency: "INR" }),
+        db.collection("legacyDues").doc(studentId).set({ studentId, status: "no_previous_dues", note: "test", verifiedBy: teacher.uid, verifiedByEmail: teacher.email, verifiedAt: FieldValue.serverTimestamp() }),
+      ]);
+    }
+    const [a, b, c] = [id("tiny-a"), id("tiny-b"), id("tiny-c")];
+    await Promise.all([a, b, c].map(enrollInSmallCourse));
+    await addMemberTx(teacher, batchId, { uid: a, name: a });
+    await addMemberTx(teacher, batchId, { uid: b, name: b });
+    assert.equal((await db.collection("batches").doc(batchId).get()).get("memberCount"), 2);
+    await assert.rejects(addMemberTx(teacher, batchId, { uid: c, name: c }), /full \(2 learners\)/);
+
+    // publicBatchesForCourse (the public website's read) agrees: 0 seats left, marked full.
+    const [publicBatch] = await publicBatchesForCourse(smallCourse);
+    assert.equal(publicBatch.capacity, 2);
+    assert.equal(publicBatch.seatsAvailable, 0);
+    assert.equal(publicBatch.full, true);
+
+    // Freeing a seat is reflected immediately in both reads.
+    await removeMemberTx(teacher, batchId, a, "test cleanup");
+    assert.equal((await publicBatchesForCourse(smallCourse))[0].seatsAvailable, 1);
+    assert.equal((await publicBatchesForCourse(smallCourse))[0].full, false);
+  });
+
+  test("a batch's own stale `capacity` field (written by an older version) is ignored; the course's setting is what's enforced", async () => {
+    // Simulates a pre-existing Firestore document from before capacity moved to the
+    // course level. That stale field says "full at 5" — it is never read; the course's
+    // configured capacity (100, from `before()`) is what's actually checked.
     const batchId = await newBatch("legacy", { capacity: 5, memberCount: 5 });
     const uid = id("legacy-extra");
     await enroll(uid);

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Section } from "@/components/ui/section";
 import { getSession } from "@/lib/auth/session";
+import { getPublicBatches } from "@/lib/catalog/batches";
 import { getPublishedCourseBySlug } from "@/lib/catalog/server";
 import { formatMoney } from "@/lib/format";
 import { courseEnrolmentChoices } from "@/lib/lms/enrolment-options";
@@ -71,6 +72,7 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
 
   const saved = parseGuestCookie((await cookies()).get(guestCookieName(course.slug))?.value);
   const registration = saved ? await readGuestRegistration(saved.registrationId, saved.token) : null;
+  const batches = course.programme ? [] : await getPublicBatches(course.id);
 
   const editable = !registration || registration.status === "cancelled" || (registration.status === "pending_payment" && edit === "1");
   if (editable) {
@@ -95,6 +97,7 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
           // Only the enrolment types this course offers, priced on the server again at save time.
           options={courseEnrolmentChoices(course)}
           fixedSchedule={Boolean(course.programme)}
+          batches={batches}
         />
       </div>
     );
@@ -108,12 +111,18 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
       <RegistrationSummaryRows r={r} />
       <Row label="Login email">{d.email}</Row>
       <Row label="Mobile">{d.mobile}</Row>
-      <Row label="Preferred days">
-        {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
-          .map((w) => WEEKDAY_LABELS[w])
-          .join(", ")}
-      </Row>
-      <Row label="Preferred times (IST)">{d.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
+      {d.preferredBatchId ? (
+        <Row label="Chosen batch">{batches.find((b) => b.id === d.preferredBatchId)?.schedule ?? "Selected (confirmed once payment is verified)"}</Row>
+      ) : (
+        <>
+          <Row label="Preferred days">
+            {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
+              .map((w) => WEEKDAY_LABELS[w])
+              .join(", ")}
+          </Row>
+          <Row label="Preferred times (IST)">{d.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
+        </>
+      )}
     </dl>
   );
 

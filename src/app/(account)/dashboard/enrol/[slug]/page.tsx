@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Section } from "@/components/ui/section";
 import { requireRole } from "@/lib/auth/session";
+import { getPublicBatches } from "@/lib/catalog/batches";
 import { getPublishedCourseBySlug } from "@/lib/catalog/server";
 import { formatMoney } from "@/lib/format";
 import { courseEnrolmentChoices } from "@/lib/lms/enrolment-options";
@@ -80,6 +81,8 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
     </Link>
   );
 
+  const batches = course.programme ? [] : await getPublicBatches(course.id);
+
   // ---- Steps 1–2: class type and details (new, cancelled, or editing before payment) ----
   const editable = !registration || registration.status === "cancelled" || (registration.status === "pending_payment" && edit === "1");
   if (editable) {
@@ -97,6 +100,7 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
           // Only the enrolment types this course offers, priced on the server again at save time.
           options={courseEnrolmentChoices(course)}
           fixedSchedule={Boolean(course.programme)}
+          batches={batches}
         />
       </div>
     );
@@ -108,8 +112,14 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
     <dl className="flex flex-col text-sm">
       <Row label="Course">{r.courseTitle}</Row>
       <RegistrationSummaryRows r={r} />
-      <Row label="Preferred days">{WEEKDAYS.filter((d) => details.preferredDays.includes(d)).map((d) => WEEKDAY_LABELS[d]).join(", ")}</Row>
-      <Row label="Preferred times (IST)">{details.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
+      {details.preferredBatchId ? (
+        <Row label="Chosen batch">{batches.find((b) => b.id === details.preferredBatchId)?.schedule ?? "Selected (confirmed once payment is verified)"}</Row>
+      ) : (
+        <>
+          <Row label="Preferred days">{WEEKDAYS.filter((d) => details.preferredDays.includes(d)).map((d) => WEEKDAY_LABELS[d]).join(", ")}</Row>
+          <Row label="Preferred times (IST)">{details.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
+        </>
+      )}
     </dl>
   );
 

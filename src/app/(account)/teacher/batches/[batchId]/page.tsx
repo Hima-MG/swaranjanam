@@ -66,7 +66,7 @@ async function BatchDetail({ params }: { params: Params }) {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge variant={batch.status === "active" ? "gold" : "secondary"}>{batch.status === "active" ? "Active" : "Inactive"}</Badge>
             <Badge variant="outline">
-              {batch.memberCount} learner{batch.memberCount === 1 ? "" : "s"}
+              {batch.memberCount} / {batch.capacity} learner{batch.capacity === 1 ? "" : "s"}
             </Badge>
             {batch.meetUrl ? (
               <Button asChild variant="ghost" size="sm">

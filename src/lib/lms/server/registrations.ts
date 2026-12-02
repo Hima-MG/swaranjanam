@@ -27,7 +27,7 @@ import {
   type WeeklySchedule,
 } from "@/lib/lms/registration";
 import { AccessError } from "@/lib/lms/server/access";
-import { addMemberTx, mapBatch, sharedAccountFields, type BatchRecord } from "@/lib/lms/server/batches";
+import { addMemberTx, mapBatch, publicBatchesForCourse, sharedAccountFields, type BatchRecord } from "@/lib/lms/server/batches";
 import { assertLegacyDuesClearedInTx, initialAgreedRates, mapAccount } from "@/lib/lms/server/class-billing";
 import { col, db, mapCourse, toIso } from "@/lib/lms/server/db";
 import { enrollmentId } from "@/lib/lms/types";
@@ -131,6 +131,7 @@ export function mapRegistration(snap: DocumentSnapshot<DocumentData>): Registrat
       guardian: g ? { name: String(g.name ?? ""), relationship: String(g.relationship ?? ""), phone: String(g.phone ?? ""), email: str(g.email) } : null,
       preferredDays: Array.isArray(det.preferredDays) ? (det.preferredDays as RegistrationDetails["preferredDays"]) : [],
       preferredTimes: Array.isArray(det.preferredTimes) ? (det.preferredTimes as RegistrationDetails["preferredTimes"]) : [],
+      preferredBatchId: str(det.preferredBatchId),
       notes: String(det.notes ?? ""),
       learners: mapLearners(det),
     },
@@ -178,6 +179,22 @@ export async function openCourseForRegistration(slug: unknown): Promise<CourseDe
 }
 
 /**
+ * Re-checks a student's chosen batch against the live Batch Management list
+ * (never trusted from the form): it must be an active batch of this course
+ * with room for every learner of this enrolment, or it is rejected with a
+ * field error so the student can choose again — a batch is never silently
+ * dropped or overbooked. Returns null for a non-batch enrolment or when none
+ * was chosen (the student falls back to preferred days/times).
+ */
+export async function validatedPreferredBatchId(course: { id: string }, priced: PricedEnrolment, batchId: string | null): Promise<string | null> {
+  if (priced.mode !== "batch" || !batchId) return null;
+  const match = (await publicBatchesForCourse(course.id)).find((b) => b.id === batchId);
+  if (!match) throw new AccessError("Please fix the highlighted fields.", { preferredBatchId: "That batch is no longer available. Choose another." });
+  if (match.seatsAvailable < priced.learnerCount) throw new AccessError("Please fix the highlighted fields.", { preferredBatchId: "That batch is full. Choose another." });
+  return batchId;
+}
+
+/**
  * Creates or updates the signed-in student's registration while its initial
  * payment is still awaited. One record per student and course: once paid, the
  * class type and details cannot change (no duplicate enrolment or payment).
@@ -192,8 +209,9 @@ export async function saveRegistration(
   const priced = priceEnrolment(course, input?.mode);
   // The login email is always the signed-in account's (one login, also for Learn Together).
   const raw = { ...((input?.details ?? {}) as Record<string, unknown>), ...(user.email ? { email: user.email } : {}) };
-  const { value: details, errors } = parseRegistrationDetails(raw, istToday(nowIso), { shared: isSharedEnrolment(priced.enrolmentType), fixedSchedule: priced.special });
-  if (!details) throw new AccessError("Please fix the highlighted fields.", errors);
+  const { value: parsed, errors } = parseRegistrationDetails(raw, istToday(nowIso), { shared: isSharedEnrolment(priced.enrolmentType), fixedSchedule: priced.special });
+  if (!parsed) throw new AccessError("Please fix the highlighted fields.", errors);
+  const details = { ...parsed, preferredBatchId: await validatedPreferredBatchId(course, priced, parsed.preferredBatchId) };
   const ref = col("registrations").doc(registrationId(user.uid, course.slug));
   if (priced.special) await assertProgrammePlace(course, ref.id);
   const accountRefs = (["batch", "individual"] as const).map((m) => col("billingAccounts").doc(accountIdFor(user.uid, course.id, m)));
@@ -365,6 +383,40 @@ export async function assignRegistrationToBatch(user: SessionUser, id: unknown, 
   if (!registration.studentId) throw new AccessError("The student's account is not linked yet (a guest registration waiting for the student to sign in). Try again once it is linked.");
   const result = await addMemberTx(user, batchId, { uid: registration.studentId, name: learnerNamesLabel(registration.details.learners.map((l) => l.fullName)) || "Student" }, { registrationId: id });
   return { ...result, studentId: registration.studentId };
+}
+
+/** Automatic batch allotment runs as this system actor (never a signed-in teacher). */
+const AUTO_ALLOTMENT_ACTOR: SessionUser = { uid: "enrolment", email: null, name: "Automatic batch allotment", role: "teacher" };
+
+/**
+ * Best-effort automatic allotment: once a batch registration's initial
+ * payment is verified and its student account is linked, places the student
+ * in the batch they chose (if they chose one) — the same capacity, schedule-
+ * conflict and old-dues checks as the teacher's manual "Assign to batch"
+ * (addMemberTx). Called after payment verification (gateway.ts) and after a
+ * guest registration gets its studentId (guest-enrolment.ts linkRegistrationTo).
+ *
+ * Never throws: if the chosen batch has since filled, been archived, or any
+ * other check fails, the registration is simply left "Paid — Awaiting Batch
+ * Assignment" for a teacher to place manually — exactly as it would be for a
+ * student who gave no preferred batch. "Confirm batch allotment only after
+ * successful enrolment and availability validation" never means forcing a
+ * seat that validation refused.
+ */
+export async function autoAssignBatchAfterPayment(registrationId: string): Promise<void> {
+  try {
+    const registration = mapRegistration(await col("registrations").doc(registrationId).get());
+    if (!registration || registration.mode !== "batch" || registration.status !== "paid") return;
+    if (!registration.studentId || registration.batchId || !registration.details.preferredBatchId) return;
+    await addMemberTx(
+      AUTO_ALLOTMENT_ACTOR,
+      registration.details.preferredBatchId,
+      { uid: registration.studentId, name: learnerNamesLabel(registration.details.learners.map((l) => l.fullName)) || "Student" },
+      { registrationId },
+    );
+  } catch (error) {
+    console.error("[enrolment] automatic batch allotment skipped:", registrationId, (error as Error)?.message);
+  }
 }
 
 /**

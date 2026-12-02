@@ -1,8 +1,9 @@
 "use server";
 
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 
+import { BATCHES_TAG } from "@/lib/catalog/batches";
 import { resolveRole } from "@/lib/auth/constants";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { ACADEMY_TIME_ZONE, formatClassTime, normalizeMeetUrl, parseClassTimes } from "@/lib/lms/classes";
@@ -84,6 +85,7 @@ export async function createBatch(input: BatchInput): Promise<ActionResult<{ bat
       active: parsed.active,
     });
     await writeAudit(user, { action: "batch.create", targetType: "batch", targetId: batchId, summary: `Created batch "${parsed.name}" for ${course.title} (${scheduleLabel(parsed.weekly!)})` });
+    updateTag(BATCHES_TAG);
     refresh();
     return { batchId };
   });
@@ -132,6 +134,7 @@ export async function deleteBatch(batchId: unknown): Promise<ActionResult<{ outc
       targetId: batchId,
       summary: result.outcome === "deleted" ? `Deleted unused batch "${result.name}"` : `Archived batch "${result.name}" (has history; nothing deleted)`,
     });
+    updateTag(BATCHES_TAG);
     refresh();
     return { outcome: result.outcome };
   });
@@ -176,6 +179,7 @@ export async function updateBatch(batchId: unknown, input: BatchInput): Promise<
       targetId: batchId,
       summary: `Updated batch "${changes.name}"${changes.linkChanged ? ` — Meet link changed (${changes.updatedClasses} upcoming class records updated)` : ""}`,
     });
+    updateTag(BATCHES_TAG);
     refresh();
     return null;
   });
@@ -194,6 +198,7 @@ export async function addBatchMember(batchId: unknown, studentIdInput: unknown):
       summary: `Added ${student.label} to "${result.batchName}"${result.created ? " — billing account opened (₹400 first-class payment awaiting)" : ""}`,
     });
     await notifyBatchAssigned({ studentId: student.uid, batchId });
+    updateTag(BATCHES_TAG);
     refresh();
     return null;
   });
@@ -207,6 +212,7 @@ export async function removeBatchMember(batchId: unknown, studentId: unknown, re
     if (!reason) throw new AccessError("Please fix the highlighted fields.", { reason: "Give a reason." });
     const result = await removeMemberTx(user, batchId, studentId, reason);
     await writeAudit(user, { action: "batch.removeMember", targetType: "batch", targetId: batchId, summary: `Removed student ${studentId} from "${result.batchName}": ${reason}` });
+    updateTag(BATCHES_TAG);
     refresh();
     return null;
   });
@@ -224,6 +230,7 @@ export async function transferBatchMember(fromBatchId: unknown, studentId: unkno
       summary: `Moved student ${studentId} from "${result.from}" to "${result.to}" (billing unchanged)`,
     });
     await notifyBatchAssigned({ studentId, batchId: toBatchId, previousBatchName: result.from });
+    updateTag(BATCHES_TAG);
     refresh();
     return null;
   });
