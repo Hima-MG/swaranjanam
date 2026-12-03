@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Section } from "@/components/ui/section";
 import { SectionHeader } from "@/components/ui/section-header";
+import { getPublicBatches } from "@/lib/catalog/batches";
 import { FEE_TERMS } from "@/lib/catalog/public-pricing";
 import { PROGRAMME_TYPE_LABELS } from "@/lib/lms/programme";
 import { getPublishedCourseBySlug, getPublishedCourses, relatedCourses } from "@/lib/catalog/server";
@@ -61,10 +62,17 @@ export default async function CourseDetailPage({ params }: PageProps<"/courses/[
 
   const related = catalog.ok ? relatedCourses(catalog.data, course, 3) : [];
   const open = course.availability === "open";
+  const batches = open && !course.programme ? await getPublicBatches(course.id) : [];
+  const openSeats = batches.reduce((sum, b) => sum + b.seatsAvailable, 0);
   const details = [
     open && { icon: MonitorPlay, label: "Class", value: "Live online · Google Meet" },
-    open && { icon: CalendarClock, label: "Schedule", value: "1 hour, once a week" },
-    open && { icon: Users, label: "Batch size", value: "Up to 5 students" },
+    open &&
+      batches.length > 0 && {
+        icon: CalendarClock,
+        label: "Batch timings",
+        value: `${batches.length} ${batches.length === 1 ? "batch" : "batches"} running`,
+      },
+    open && batches.length > 0 && { icon: Users, label: "Seats open now", value: openSeats > 0 ? `${openSeats} across all batches` : "Full — ask to be notified" },
     course.ageGroup && { icon: UsersRound, label: "Who it's for", value: course.ageGroup },
     course.lessonCount > 0 && { icon: BookOpen, label: "Lessons", value: `${course.lessonCount} ${course.lessonCount === 1 ? "lesson" : "lessons"}` },
   ].filter((d): d is { icon: typeof MonitorPlay; label: string; value: string } => Boolean(d));
@@ -196,6 +204,23 @@ export default async function CourseDetailPage({ params }: PageProps<"/courses/[
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+
+          {open && !course.programme && batches.length > 0 && (
+            <section aria-labelledby="batch-timings" className="flex flex-col gap-4">
+              <h2 id="batch-timings" className="type-h2">
+                Batch timings
+              </h2>
+              <ul className="flex flex-col gap-2">
+                {batches.map((b) => (
+                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+                    <span className="font-medium text-brown">{b.schedule}</span>
+                    <Badge variant={b.full ? "secondary" : "gold"}>{b.full ? "Full" : `${b.seatsAvailable} seat${b.seatsAvailable === 1 ? "" : "s"} left`}</Badge>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">Set by the academy in Batch Management — updates here as soon as a batch is added, changed or filled.</p>
             </section>
           )}
 

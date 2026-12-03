@@ -16,6 +16,7 @@ import {
   membershipLockId,
 } from "@/lib/lms/class-billing";
 import { toStudentView, type LiveClassRecord, type StudentClassView } from "@/lib/lms/classes";
+import { batchCapacityOf, DEFAULT_BATCH_CAPACITY } from "@/lib/lms/course-pricing";
 import { scheduleLabel, schedulesConflict, WEEKDAYS, type Weekday, type WeeklySchedule } from "@/lib/lms/registration";
 import { AccessError } from "@/lib/lms/server/access";
 import { assertLegacyDuesClearedInTx, courseRateInTx, enforceOverdueForStudent, initialAgreedRates, mapAccount } from "@/lib/lms/server/class-billing";
@@ -24,15 +25,20 @@ import { col, db, mapEnrollment, toIso } from "@/lib/lms/server/db";
 import { enrollmentId } from "@/lib/lms/types";
 import { isValidId } from "@/lib/lms/validation";
 
-// Batches: a group of learners (no maximum size) in one course, with one
-// teacher, a weekly schedule and a shared Google Meet link.
+// Batches: a group of learners in one course, with one teacher, a weekly
+// schedule and a shared Google Meet link, held to the capacity its course is
+// configured for (course-pricing.ts batchCapacityOf — "Maximum batch
+// capacity" on Classes & pricing; 1 to 100, default 10).
 //
-//  * "One active batch per learner per course" is enforced in transactions
-//    (batchMembershipLocks), so concurrent additions cannot double-book a learner.
+//  * Capacity and "one active batch per learner per course" are enforced in
+//    transactions (batch.memberCount + batchMembershipLocks), so concurrent
+//    additions cannot overfill a batch or double-book a learner.
 //  * Membership changes never touch billing: the learner's billing account is
 //    keyed by learner + course (not batch), so a transfer keeps the charges and
 //    the advance exactly as they are.
-//  * Students only ever read batches they are an ACTIVE member of.
+//  * Students only ever read batches they are an ACTIVE member of. The public
+//    website reads only active batches' schedule and seat count (never the
+//    Meet link or teacher) — lib/catalog/batches.ts.
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
@@ -190,11 +196,13 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
     if (!batch) throw new AccessError("That batch could not be found.");
     if (batch.status !== "active") throw new AccessError("This batch is inactive. Choose an active batch.");
     // Website registration (paid initial payment): validated here, in the same transaction.
+    // The course is always read: its "Maximum batch capacity" setting bounds this batch.
     const registrationRef = opts.registrationId ? col("registrations").doc(opts.registrationId) : null;
     const [registrationSnap, courseSnap] = await Promise.all([
       registrationRef ? tx.get(registrationRef) : Promise.resolve(null),
-      registrationRef ? tx.get(col("courses").doc(batch.courseId)) : Promise.resolve(null),
+      tx.get(col("courses").doc(batch.courseId)),
     ]);
+    const capacity = batchCapacityOf(courseSnap.get("pricing"));
     const registration = registrationSnap?.exists ? registrationSnap.data()! : null;
     if (registrationRef) {
       if (!registration || registration.studentId !== student.uid) throw new AccessError("That registration could not be found.");
@@ -249,7 +257,7 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
       registration && Array.isArray(registration.details?.learners) && registration.details.learners.length
         ? registration.details.learners.map((l: { fullName?: unknown }) => String(l?.fullName ?? ""))
         : [student.name];
-    const blocked = canAddMember(batch);
+    const blocked = canAddMember({ ...batch, capacity }, seats);
     if (blocked) throw new AccessError(blocked);
     const existingAccount = mapAccount(accountSnap);
     if (existingAccount?.status === "closed") {
@@ -395,7 +403,8 @@ export async function transferMemberTx(actor: SessionUser, fromBatchId: string, 
     if (!from || !to) throw new AccessError("That batch could not be found.");
     if (!member || member.status !== "active") throw new AccessError("That learner is not an active member of this batch.");
     if (from.courseId !== to.courseId) throw new AccessError("Learners can only move between batches of the same course.");
-    const blocked = canAddMember(to);
+    const courseSnap = await tx.get(col("courses").doc(to.courseId));
+    const blocked = canAddMember({ ...to, capacity: batchCapacityOf(courseSnap.get("pricing")) }, member.seats);
     if (blocked) throw new AccessError(blocked);
     const lockRef = col("batchMembershipLocks").doc(membershipLockId(studentId, from.courseId));
     const accountRef = col("billingAccounts").doc(member.accountId || accountIdFor(studentId, from.courseId, "batch"));
@@ -435,26 +444,44 @@ export async function transferMemberTx(actor: SessionUser, fromBatchId: string, 
 
 // --- Readers -------------------------------------------------------------------------------------
 
-export async function listBatches(user: SessionUser) {
+/** Each batch with the seats its course's configured capacity leaves open (never negative). */
+export interface BatchWithSeats extends BatchRecord {
+  capacity: number;
+  seatsAvailable: number;
+}
+
+async function withSeats<T extends BatchRecord>(batches: T[]): Promise<(T & { capacity: number; seatsAvailable: number })[]> {
+  const courseIds = [...new Set(batches.map((b) => b.courseId))];
+  const courseSnaps = courseIds.length ? await db().getAll(...courseIds.map((id) => col("courses").doc(id)), { fieldMask: ["pricing"] }) : [];
+  const capacityByCourseId = new Map(courseIds.map((id, i) => [id, batchCapacityOf(courseSnaps[i]?.get("pricing"))]));
+  return batches.map((b) => {
+    const capacity = capacityByCourseId.get(b.courseId) ?? DEFAULT_BATCH_CAPACITY;
+    return { ...b, capacity, seatsAvailable: Math.max(capacity - b.memberCount, 0) };
+  });
+}
+
+export async function listBatches(user: SessionUser): Promise<BatchWithSeats[]> {
   if (user.role !== "teacher") throw new Error("Teacher role required");
   const snap = await col("batches").get();
-  return snap.docs
+  const batches = snap.docs
     .map(mapBatch)
     .filter((b): b is BatchRecord => b !== null)
     .sort((a, b) => Number(a.status === "archived") - Number(b.status === "archived") || a.name.localeCompare(b.name));
+  return withSeats(batches);
 }
 
 export async function getBatchDetail(user: SessionUser, batchId: string) {
   if (user.role !== "teacher") throw new Error("Teacher role required");
   if (!isValidId(batchId)) return null;
-  const batch = mapBatch(await col("batches").doc(batchId).get());
-  if (!batch) return null;
+  const batchDoc = mapBatch(await col("batches").doc(batchId).get());
+  if (!batchDoc) return null;
   const [membersSnap, classesSnap, enrollmentsSnap, otherBatches] = await Promise.all([
     col("batchMembers").where("batchId", "==", batchId).get(),
     col("liveClasses").where("batchId", "==", batchId).get(),
-    col("enrollments").where("courseId", "==", batch.courseId).get(),
-    col("batches").where("courseId", "==", batch.courseId).get(),
+    col("enrollments").where("courseId", "==", batchDoc.courseId).get(),
+    col("batches").where("courseId", "==", batchDoc.courseId).get(),
   ]);
+  const [batch] = await withSeats([batchDoc]);
   const members = membersSnap.docs.map(mapMember).filter((m): m is BatchMemberRecord => m !== null);
   const active = members.filter((m) => m.status === "active");
   const accounts = active.length ? await db().getAll(...active.map((m) => col("billingAccounts").doc(m.accountId))) : [];
@@ -483,8 +510,37 @@ export async function getBatchDetail(user: SessionUser, batchId: string) {
     transferTargets: otherBatches.docs
       .map(mapBatch)
       .filter((b): b is BatchRecord => b !== null && b.id !== batchId && b.status === "active")
-      .map((b) => ({ id: b.id, label: `${b.name} (${b.memberCount} learner${b.memberCount === 1 ? "" : "s"})` })),
+      // Same course as the batch being viewed, so it shares the same configured capacity.
+      .map((b) => ({ id: b.id, label: `${b.name} (${b.memberCount}/${batch.capacity} learners)` })),
   };
+}
+
+export interface PublicBatch {
+  id: string;
+  /** "Tuesday & Saturday, 19:00–20:00 IST" (or the stored text schedule for older batches). */
+  schedule: string;
+  weekly: WeeklySchedule | null;
+  capacity: number;
+  seatsAvailable: number;
+  full: boolean;
+}
+
+/**
+ * A course's ACTIVE batches for the public website and the enrolment form:
+ * never the Meet link, the teacher, or member identities — only the schedule
+ * and how many of the course's configured seats are left. The single source
+ * of truth for "is this batch full" (also used to validate a student's chosen
+ * batch at registration and allotment time).
+ */
+export async function publicBatchesForCourse(courseId: string): Promise<PublicBatch[]> {
+  if (!isValidId(courseId)) return [];
+  const batchesSnap = await col("batches").where("courseId", "==", courseId).get();
+  const batches = batchesSnap.docs.map(mapBatch).filter((b): b is BatchRecord => b !== null && b.status === "active");
+  if (batches.length === 0) return [];
+  const capacity = batchCapacityOf((await col("courses").doc(courseId).get()).get("pricing"));
+  return batches
+    .map((b) => ({ id: b.id, schedule: b.schedule, weekly: b.weekly, capacity, seatsAvailable: Math.max(capacity - b.memberCount, 0), full: b.memberCount >= capacity }))
+    .sort((a, b) => a.schedule.localeCompare(b.schedule));
 }
 
 /**

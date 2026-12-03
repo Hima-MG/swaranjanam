@@ -7,6 +7,7 @@ import { AccessError } from "@/lib/lms/server/access";
 import { readReceiptContext, writeReceipt } from "@/lib/lms/server/billing";
 import { applyVerifiedPayment, evaluateSuspension, readPaymentTarget, type PaymentTarget } from "@/lib/lms/server/class-billing";
 import { provisionRegistrationAccount, readGuestRegistration } from "@/lib/lms/server/guest-enrolment";
+import { autoAssignBatchAfterPayment } from "@/lib/lms/server/registrations";
 import { col, db, toIso } from "@/lib/lms/server/db";
 import { notifyPaymentFailed, notifyVerifiedPayment } from "@/lib/notifications/events";
 import type { PaymentRecord } from "@/lib/lms/types";
@@ -272,6 +273,9 @@ export async function processVerifiedGatewayPayment(input: VerifiedGatewayPaymen
       } catch (error) {
         console.error("[gateway] account provisioning will be retried:", (error as Error)?.message);
       }
+      // Signed-in students already have a studentId; a guest's new account was just linked above.
+      // A guest linked to an EXISTING account is handled when its owner signs in (claimGuestRegistrations).
+      await autoAssignBatchAfterPayment(result.registrationId);
     }
     // Server-verified payment committed (after provisioning, so a guest's new account gets the in-app
     // notice): notified once, keyed by the payment id — the checkout callback, recovery and webhook

@@ -21,6 +21,8 @@ import {
 import { applyVerifiedPayment, evaluateSuspension, readPaymentTarget, type PaymentTarget, type TargetState } from "@/lib/lms/server/class-billing";
 import { col, db, mapEnrollment } from "@/lib/lms/server/db";
 import { mapPayment } from "@/lib/lms/server/payments";
+import { provisionRegistrationAccount } from "@/lib/lms/server/guest-enrolment";
+import { autoAssignBatchAfterPayment } from "@/lib/lms/server/registrations";
 import {
   DEFAULT_CURRENCY,
   PAYMENT_TRANSITIONS,
@@ -309,6 +311,16 @@ export async function recordPayment(input: RecordPaymentInput): Promise<ActionRe
     });
     // A verified invoice payment may lift a suspension (idempotent; the scheduled job re-checks too).
     if (result.accountId && status === "paid") await evaluateSuspension(result.accountId, user);
+    // An offline-recorded registration payment gets the same provisioning and batch auto-allotment
+    // as an online one (gateway.ts): a manual bank transfer or cash payment is still "verified".
+    if (registrationId && status === "paid") {
+      try {
+        await provisionRegistrationAccount(registrationId);
+      } catch (error) {
+        console.error("[recordPayment] account provisioning will be retried:", (error as Error)?.message);
+      }
+      await autoAssignBatchAfterPayment(registrationId);
+    }
     await writeAudit(user, {
       action: "payment.create",
       targetType: "payment",

@@ -37,7 +37,7 @@ async function Batches() {
                   {b.name}
                 </Link>
                 <Badge variant={b.status === "active" ? "gold" : "secondary"}>
-                  {b.status === "archived" ? "Inactive" : `${b.memberCount} learner${b.memberCount === 1 ? "" : "s"}`}
+                  {b.status === "archived" ? "Inactive" : `${b.memberCount} / ${b.capacity} learner${b.capacity === 1 ? "" : "s"}`}
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
@@ -58,7 +58,7 @@ export default function TeacherBatchesPage() {
     <>
       <TeacherPageHeader
         title="Manage batches"
-        description="Groups of learners (no size limit) with a shared schedule and Google Meet link. Attendance and billing stay individual."
+        description="Groups of learners (capped by the course's batch capacity) with a shared schedule and Google Meet link. Attendance and billing stay individual."
       />
       <Suspense fallback={<LoadingState label="Loading batches…" />}>
         <Batches />

@@ -3,6 +3,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { refresh, updateTag } from "next/cache";
 
+import { BATCHES_TAG } from "@/lib/catalog/batches";
 import { CATALOG_TAG } from "@/lib/catalog/server";
 import { periodLabel } from "@/lib/lms/class-billing";
 import { parseScheduleInfo } from "@/lib/lms/course-pricing";
@@ -29,6 +30,8 @@ export async function updateCoursePricing(courseId: unknown, input: Record<strin
       }`,
     });
     updateTag(CATALOG_TAG);
+    // A changed "Maximum batch capacity" changes every batch's seats available.
+    updateTag(BATCHES_TAG);
     refresh();
     return null;
   });

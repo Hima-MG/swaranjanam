@@ -207,6 +207,15 @@ export interface RegistrationDetails {
   guardian: GuardianDetails | null;
   preferredDays: Weekday[];
   preferredTimes: TimeRange[];
+  /**
+   * An actual batch the student chose from the course's live Batch Management
+   * list (never free text). When set, it stands in for preferredDays/Times —
+   * the server re-validates it is still an active batch of this course with
+   * room, and only places the student in it once the enrolment is paid
+   * (server/registrations.ts autoAssignBatchAfterPayment); the academy can
+   * still place the student in a different batch if it has since filled.
+   */
+  preferredBatchId: string | null;
   notes: string;
   /** Every learner of the enrolment: one, or exactly two for Learn Together (learners[0] = the top-level learner). */
   learners: LearnerProfile[];
@@ -248,6 +257,11 @@ export function normalizeMobile(value: unknown): string | null {
 
 const PHONE = /^\+?[0-9][0-9 -]{6,18}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Same shape as lib/lms/validation.ts isValidId — duplicated, not imported, to keep this module import-free.
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+function isValidId(value: unknown): value is string {
+  return typeof value === "string" && ID_PATTERN.test(value);
+}
 
 /** "  Meera  K " → "meera k" (to tell two learners apart). */
 function normalizeName(name: string): string {
@@ -341,8 +355,14 @@ export function parseRegistrationDetails(
   }
   const first = learners[0];
 
+  // An actual batch chosen from the live list stands in for preferredDays/Times
+  // (its own schedule already says when classes are); format only here — the
+  // server re-checks it is still an active batch of this course with room.
+  const preferredBatchId = isValidId(input.preferredBatchId) ? input.preferredBatchId : null;
+  const batchChosen = preferredBatchId !== null;
+
   const d = days(input.preferredDays);
-  if (!d.ok || (d.days.length === 0 && !opts.fixedSchedule)) errors.preferredDays = "Choose at least one preferred day.";
+  if (!d.ok || (d.days.length === 0 && !opts.fixedSchedule && !batchChosen)) errors.preferredDays = "Choose at least one preferred day.";
 
   const rawTimes = Array.isArray(input.preferredTimes) ? input.preferredTimes : [];
   const preferredTimes: TimeRange[] = [];
@@ -356,7 +376,7 @@ export function parseRegistrationDetails(
     if (!preferredTimes.some((p) => p.start === r.start && p.end === r.end)) preferredTimes.push({ start: r.start, end: r.end });
   }
   if (preferredTimes.length > REGISTRATION_LIMITS.maxTimes) errors.preferredTimes = `Give at most ${REGISTRATION_LIMITS.maxTimes} preferred times.`;
-  if (!errors.preferredTimes && preferredTimes.length === 0 && !opts.fixedSchedule) errors.preferredTimes = "Add at least one preferred time.";
+  if (!errors.preferredTimes && preferredTimes.length === 0 && !opts.fixedSchedule && !batchChosen) errors.preferredTimes = "Add at least one preferred time.";
 
   const notes = text(input.notes, REGISTRATION_LIMITS.notes);
 
@@ -372,6 +392,7 @@ export function parseRegistrationDetails(
       guardian: first.guardian,
       preferredDays: d.days,
       preferredTimes: preferredTimes.sort((a, b) => a.start.localeCompare(b.start)),
+      preferredBatchId,
       notes,
       learners,
     },

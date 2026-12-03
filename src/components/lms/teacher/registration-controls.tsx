@@ -19,9 +19,10 @@ export interface BatchChoice {
 }
 
 /** Assigns a paid batch registration. Payment, course, capacity and schedule conflicts are re-checked on the server. */
-export function AssignBatchForm({ registrationId, batches }: { registrationId: string; batches: BatchChoice[] }) {
+export function AssignBatchForm({ registrationId, batches, defaultBatchId }: { registrationId: string; batches: BatchChoice[]; defaultBatchId?: string | null }) {
   const { pending, error, fieldErrors, success, run } = useServerAction();
   const available = batches.filter((b) => !b.disabled);
+  const defaultId = (defaultBatchId && available.some((b) => b.id === defaultBatchId) ? defaultBatchId : available[0]?.id) ?? "";
   return (
     <form
       className="flex flex-col gap-3"
@@ -33,7 +34,7 @@ export function AssignBatchForm({ registrationId, batches }: { registrationId: s
     >
       <div className="flex flex-col gap-2">
         <Label htmlFor="batchId">Batch</Label>
-        <NativeSelect id="batchId" name="batchId" required disabled={pending || available.length === 0} defaultValue={available[0]?.id ?? ""} aria-invalid={!!fieldErrors.batchId}>
+        <NativeSelect id="batchId" name="batchId" required disabled={pending || available.length === 0} defaultValue={defaultId} aria-invalid={!!fieldErrors.batchId}>
           {batches.map((b) => (
             <option key={b.id} value={b.id} disabled={b.disabled}>
               {b.label}
