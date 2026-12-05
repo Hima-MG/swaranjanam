@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { requireRole } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { formatDate, formatDateTime } from "@/lib/format-date";
+import { seatsLeftLabel } from "@/lib/lms/batch-availability";
 import { ADVANCE_STATUS_LABELS, CLASS_OUTCOME_LABELS } from "@/lib/lms/class-billing";
 import { CLASS_STATUS_LABELS, formatClassTime } from "@/lib/lms/classes";
 import type { LiveClassRecord } from "@/lib/lms/classes";
@@ -66,8 +67,9 @@ async function BatchDetail({ params }: { params: Params }) {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge variant={batch.status === "active" ? "gold" : "secondary"}>{batch.status === "active" ? "Active" : "Inactive"}</Badge>
             <Badge variant="outline">
-              {batch.memberCount} / {batch.capacity} learner{batch.capacity === 1 ? "" : "s"}
+              {batch.occupied} / {batch.capacity} seats taken
             </Badge>
+            <Badge variant={batch.seatsAvailable > 0 ? "gold" : "secondary"}>{seatsLeftLabel(batch.seatsAvailable)}</Badge>
             {batch.meetUrl ? (
               <Button asChild variant="ghost" size="sm">
                 <a href={batch.meetUrl} target="_blank" rel="noopener noreferrer">
@@ -93,7 +95,10 @@ async function BatchDetail({ params }: { params: Params }) {
 
       <section aria-labelledby="members" className="flex flex-col gap-4">
         <h2 id="members" className="type-h3">Learners</h2>
-        <AddMemberForm batchId={batch.id} candidates={candidates} disabled={batch.status !== "active"} />
+        <AddMemberForm batchId={batch.id} candidates={candidates} disabled={batch.status !== "active" || batch.seatsAvailable === 0} />
+        {batch.status === "active" && batch.seatsAvailable === 0 && (
+          <p className="text-sm text-muted-foreground">This batch is full ({batch.capacity} seats, the course&apos;s batch capacity). Transfer or remove a learner, or use another batch.</p>
+        )}
         {members.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border bg-cream-deep/50 p-6 text-sm text-muted-foreground">No learners yet.</p>
         ) : (
@@ -136,7 +141,7 @@ async function BatchDetail({ params }: { params: Params }) {
                   </span>
                   {m.status === "active" ? (
                     <span className="flex flex-wrap gap-1">
-                      <TransferMemberDialog batchId={batch.id} studentId={m.studentId} name={m.studentName} targets={transferTargets} />
+                      <TransferMemberDialog batchId={batch.id} studentId={m.studentId} name={m.studentName} targets={transferTargets} seats={m.seats} />
                       <RemoveMemberDialog batchId={batch.id} studentId={m.studentId} name={m.studentName} />
                     </span>
                   ) : (

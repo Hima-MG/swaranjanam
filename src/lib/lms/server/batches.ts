@@ -15,6 +15,7 @@ import {
   canAddMember,
   membershipLockId,
 } from "@/lib/lms/class-billing";
+import { occupiedSeats, seatsLeft, toPublicBatch, type PublicBatch } from "@/lib/lms/batch-availability";
 import { toStudentView, type LiveClassRecord, type StudentClassView } from "@/lib/lms/classes";
 import { batchCapacityOf, DEFAULT_BATCH_CAPACITY } from "@/lib/lms/course-pricing";
 import { scheduleLabel, schedulesConflict, WEEKDAYS, type Weekday, type WeeklySchedule } from "@/lib/lms/registration";
@@ -116,6 +117,26 @@ export function mapMember(snapshot: DocumentSnapshot<DocumentData>): BatchMember
     leftAt: toIso(d.leftAt),
     transferredTo: str(d.transferredTo),
   };
+}
+
+/** Places held by a batch's ACTIVE member records (Learn Together = 2), read inside a transaction. */
+async function activeSeatsInTx(tx: FirebaseFirestore.Transaction, batchId: string): Promise<number> {
+  const snap = await tx.get(col("batchMembers").where("batchId", "==", batchId));
+  return snap.docs.map(mapMember).reduce((sum, m) => sum + (m && m.status === "active" ? m.seats : 0), 0);
+}
+
+/** Places held by ACTIVE member records, per batch, for the given batches (one query per course). */
+async function activeSeatsByBatch(batches: readonly { id: string; courseId: string }[]): Promise<Map<string, number>> {
+  const wanted = new Set(batches.map((b) => b.id));
+  const courseIds = [...new Set(batches.map((b) => b.courseId).filter(Boolean))];
+  const snaps = await Promise.all(courseIds.map((id) => col("batchMembers").where("courseId", "==", id).select("batchId", "status", "seats").get()));
+  const seats = new Map<string, number>();
+  for (const d of snaps.flatMap((s) => s.docs)) {
+    const batchId = String(d.get("batchId") ?? "");
+    if (!wanted.has(batchId) || d.get("status") !== "active") continue;
+    seats.set(batchId, (seats.get(batchId) ?? 0) + (d.get("seats") === 2 ? 2 : 1));
+  }
+  return seats;
 }
 
 const historyEntry = (actor: SessionUser, change: string) => ({ at: Timestamp.now(), by: actor.uid, byEmail: actor.email, change });
@@ -257,7 +278,9 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
       registration && Array.isArray(registration.details?.learners) && registration.details.learners.length
         ? registration.details.learners.map((l: { fullName?: unknown }) => String(l?.fullName ?? ""))
         : [student.name];
-    const blocked = canAddMember({ ...batch, capacity }, seats);
+    // Seats are checked against the active member records too, so a drifted counter can never overbook.
+    const occupied = occupiedSeats(batch.memberCount, await activeSeatsInTx(tx, batch.id));
+    const blocked = canAddMember({ ...batch, memberCount: occupied, capacity }, seats);
     if (blocked) throw new AccessError(blocked);
     const existingAccount = mapAccount(accountSnap);
     if (existingAccount?.status === "closed") {
@@ -403,8 +426,8 @@ export async function transferMemberTx(actor: SessionUser, fromBatchId: string, 
     if (!from || !to) throw new AccessError("That batch could not be found.");
     if (!member || member.status !== "active") throw new AccessError("That learner is not an active member of this batch.");
     if (from.courseId !== to.courseId) throw new AccessError("Learners can only move between batches of the same course.");
-    const courseSnap = await tx.get(col("courses").doc(to.courseId));
-    const blocked = canAddMember({ ...to, capacity: batchCapacityOf(courseSnap.get("pricing")) }, member.seats);
+    const [courseSnap, toSeats] = await Promise.all([tx.get(col("courses").doc(to.courseId)), activeSeatsInTx(tx, to.id)]);
+    const blocked = canAddMember({ ...to, memberCount: occupiedSeats(to.memberCount, toSeats), capacity: batchCapacityOf(courseSnap.get("pricing")) }, member.seats);
     if (blocked) throw new AccessError(blocked);
     const lockRef = col("batchMembershipLocks").doc(membershipLockId(studentId, from.courseId));
     const accountRef = col("billingAccounts").doc(member.accountId || accountIdFor(studentId, from.courseId, "batch"));
@@ -447,16 +470,23 @@ export async function transferMemberTx(actor: SessionUser, fromBatchId: string, 
 /** Each batch with the seats its course's configured capacity leaves open (never negative). */
 export interface BatchWithSeats extends BatchRecord {
   capacity: number;
+  /** Places held by active members (Learn Together = 2). */
+  occupied: number;
   seatsAvailable: number;
 }
 
-async function withSeats<T extends BatchRecord>(batches: T[]): Promise<(T & { capacity: number; seatsAvailable: number })[]> {
-  const courseIds = [...new Set(batches.map((b) => b.courseId))];
-  const courseSnaps = courseIds.length ? await db().getAll(...courseIds.map((id) => col("courses").doc(id)), { fieldMask: ["pricing"] }) : [];
+/** Capacity (the course's "Maximum batch capacity"), occupied places and seats left for each batch. */
+export async function withSeats<T extends BatchRecord>(batches: T[]): Promise<(T & { capacity: number; occupied: number; seatsAvailable: number })[]> {
+  const courseIds = [...new Set(batches.map((b) => b.courseId).filter(Boolean))];
+  const [courseSnaps, active] = await Promise.all([
+    courseIds.length ? db().getAll(...courseIds.map((id) => col("courses").doc(id)), { fieldMask: ["pricing"] }) : Promise.resolve([]),
+    activeSeatsByBatch(batches),
+  ]);
   const capacityByCourseId = new Map(courseIds.map((id, i) => [id, batchCapacityOf(courseSnaps[i]?.get("pricing"))]));
   return batches.map((b) => {
     const capacity = capacityByCourseId.get(b.courseId) ?? DEFAULT_BATCH_CAPACITY;
-    return { ...b, capacity, seatsAvailable: Math.max(capacity - b.memberCount, 0) };
+    const occupied = occupiedSeats(b.memberCount, active.get(b.id) ?? 0);
+    return { ...b, capacity, occupied, seatsAvailable: seatsLeft(capacity, occupied) };
   });
 }
 
@@ -481,7 +511,8 @@ export async function getBatchDetail(user: SessionUser, batchId: string) {
     col("enrollments").where("courseId", "==", batchDoc.courseId).get(),
     col("batches").where("courseId", "==", batchDoc.courseId).get(),
   ]);
-  const [batch] = await withSeats([batchDoc]);
+  const otherActive = otherBatches.docs.map(mapBatch).filter((b): b is BatchRecord => b !== null && b.id !== batchId && b.status === "active");
+  const [batch, ...targets] = await withSeats([batchDoc, ...otherActive]);
   const members = membersSnap.docs.map(mapMember).filter((m): m is BatchMemberRecord => m !== null);
   const active = members.filter((m) => m.status === "active");
   const accounts = active.length ? await db().getAll(...active.map((m) => col("billingAccounts").doc(m.accountId))) : [];
@@ -507,40 +538,30 @@ export async function getBatchDetail(user: SessionUser, batchId: string) {
       .map(([key, records]) => ({ key, records: records.sort((a, b) => a.studentId.localeCompare(b.studentId)), first: records[0] }))
       .sort((a, b) => b.first.startAt.localeCompare(a.first.startAt)),
     candidates: names.map((d) => ({ uid: d.id, label: str(d.get("displayName")) ?? str(d.get("email")) ?? d.id })),
-    transferTargets: otherBatches.docs
-      .map(mapBatch)
-      .filter((b): b is BatchRecord => b !== null && b.id !== batchId && b.status === "active")
-      // Same course as the batch being viewed, so it shares the same configured capacity.
-      .map((b) => ({ id: b.id, label: `${b.name} (${b.memberCount}/${batch.capacity} learners)` })),
+    // Same course as the batch being viewed, so it shares the same configured capacity. Full batches cannot be chosen.
+    transferTargets: targets.map((b) => ({
+      id: b.id,
+      label: `${b.name} — ${b.schedule || "no schedule"} — ${b.seatsAvailable > 0 ? `${b.seatsAvailable} of ${b.capacity} seats left` : "Full"}`,
+      seatsAvailable: b.seatsAvailable,
+    })),
   };
 }
 
-export interface PublicBatch {
-  id: string;
-  /** "Tuesday & Saturday, 19:00–20:00 IST" (or the stored text schedule for older batches). */
-  schedule: string;
-  weekly: WeeklySchedule | null;
-  capacity: number;
-  seatsAvailable: number;
-  full: boolean;
-}
+export type { PublicBatch };
 
 /**
- * A course's ACTIVE batches for the public website and the enrolment form:
+ * A course's ACTIVE batches for the public website and the enrolment pages:
  * never the Meet link, the teacher, or member identities — only the schedule
- * and how many of the course's configured seats are left. The single source
- * of truth for "is this batch full" (also used to validate a student's chosen
- * batch at registration and allotment time).
+ * and how many of the course's configured seats are left. Information only:
+ * students never choose or reserve a batch; the academy assigns them.
  */
 export async function publicBatchesForCourse(courseId: string): Promise<PublicBatch[]> {
   if (!isValidId(courseId)) return [];
   const batchesSnap = await col("batches").where("courseId", "==", courseId).get();
   const batches = batchesSnap.docs.map(mapBatch).filter((b): b is BatchRecord => b !== null && b.status === "active");
   if (batches.length === 0) return [];
-  const capacity = batchCapacityOf((await col("courses").doc(courseId).get()).get("pricing"));
-  return batches
-    .map((b) => ({ id: b.id, schedule: b.schedule, weekly: b.weekly, capacity, seatsAvailable: Math.max(capacity - b.memberCount, 0), full: b.memberCount >= capacity }))
-    .sort((a, b) => a.schedule.localeCompare(b.schedule));
+  const seated = await withSeats(batches);
+  return seated.map((b) => toPublicBatch(b, b.capacity, b.occupied)).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 }
 
 /**

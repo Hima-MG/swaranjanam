@@ -14,12 +14,10 @@ import { col, db } from "@/lib/lms/server/db";
 import { grantProgrammeAccess } from "@/lib/lms/server/class-billing";
 import {
   assertProgrammePlace,
-  autoAssignBatchAfterPayment,
   mapRegistration,
   openCourseForRegistration,
   priceEnrolment,
   registrationPricingFields,
-  validatedPreferredBatchId,
   type RegistrationRecord,
 } from "@/lib/lms/server/registrations";
 
@@ -102,12 +100,13 @@ export async function saveGuestRegistration(
   const course = await openCourseForRegistration(input.slug);
   // Server-side price (never from the browser): the course's rate, or the fixed Learn Together rates.
   const priced = priceEnrolment(course, input?.mode);
-  const { value: parsed, errors } = parseRegistrationDetails((input?.details ?? {}) as Record<string, unknown>, istToday(nowIso), {
+  // Batch class types: the academy allocates the batch (no batch choice, no preferred days/times).
+  const { value: details, errors } = parseRegistrationDetails((input?.details ?? {}) as Record<string, unknown>, istToday(nowIso), {
     shared: isSharedEnrolment(priced.enrolmentType),
     fixedSchedule: priced.special,
+    batchAllocation: !priced.special && priced.mode === "batch",
   });
-  if (!parsed) throw new AccessError("Please fix the highlighted fields.", errors);
-  const details = { ...parsed, preferredBatchId: await validatedPreferredBatchId(course, priced, parsed.preferredBatchId) };
+  if (!details) throw new AccessError("Please fix the highlighted fields.", errors);
   const id = guestRegistrationId(details.email, course.slug);
   const ref = col("registrations").doc(id);
   if (priced.special) await assertProgrammePlace(course, id);
@@ -245,7 +244,7 @@ export async function provisionRegistrationAccount(registrationId: string): Prom
  * already linked.
  */
 async function linkRegistrationTo(ref: FirebaseFirestore.DocumentReference, uid: string, change: string): Promise<boolean> {
-  const linked = await db().runTransaction(async (tx) => {
+  return db().runTransaction(async (tx) => {
     const fresh = await tx.get(ref);
     if (fresh.get("studentId")) return false;
     const owned = await readPaymentDocs(tx, str(fresh.get("paymentId")));
@@ -263,9 +262,6 @@ async function linkRegistrationTo(ref: FirebaseFirestore.DocumentReference, uid:
     });
     return true;
   });
-  // The guest's chosen batch (if any) is only tried now: studentId exists from this point on.
-  if (linked) await autoAssignBatchAfterPayment(ref.id);
-  return linked;
 }
 
 /** Retries provisioning for paid guest registrations that are not linked yet (scheduled job). */

@@ -102,9 +102,13 @@ async function Registration({ params }: { params: Params }) {
           <Row label="Address">
             <span className="whitespace-pre-line">{d.address}</span>
           </Row>
-          {d.preferredBatchId ? (
-            <Row label="Chosen batch">{batches.find((b) => b.id === d.preferredBatchId)?.name ?? "Selected at enrolment (no longer available)"}</Row>
-          ) : (
+          {d.preferredBatchId && (
+            // Older registrations only (the student batch picker was removed): a note, never a reservation.
+            <Row label="Batch noted at enrolment">
+              {batches.find((b) => b.id === d.preferredBatchId)?.name ?? "A batch that is no longer active"} (older registration — not reserved; the academy decides)
+            </Row>
+          )}
+          {(r.mode !== "batch" || d.preferredDays.length > 0 || d.preferredTimes.length > 0) && (
             <>
               <Row label="Preferred days">
                 {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
@@ -182,18 +186,18 @@ async function Registration({ params }: { params: Params }) {
             ) : (
               <AssignBatchForm
                 registrationId={r.id}
-                defaultBatchId={d.preferredBatchId}
-                batches={batches.map((b) => ({
-                  id: b.id,
-                  disabled: false,
-                  label: `${b.name} — ${b.schedule || "no schedule"} — ${b.memberCount} learner${b.memberCount === 1 ? "" : "s"}${
-                    b.id === d.preferredBatchId
-                      ? " — student's choice"
-                      : b.weekly && b.weekly.days.some((w) => d.preferredDays.includes(w))
-                        ? " — matches preferred days"
-                        : ""
-                  }`,
-                }))}
+                // Capacity and seats are shown before assigning; a batch without room for this enrolment
+                // (two places for Learn Together) cannot be chosen, and the server re-checks it in the transaction.
+                batches={batches.map((b) => {
+                  const fits = b.seatsAvailable >= r.learnerCount;
+                  return {
+                    id: b.id,
+                    disabled: !fits,
+                    label: `${b.name} — ${b.schedule || "no schedule"} — ${b.occupied}/${b.capacity} seats taken, ${
+                      b.seatsAvailable > 0 ? `${b.seatsAvailable} left` : "full"
+                    }${!fits && b.seatsAvailable > 0 ? ` (needs ${r.learnerCount})` : ""}`,
+                  };
+                })}
               />
             )
           ) : (

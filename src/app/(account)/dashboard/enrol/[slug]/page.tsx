@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { PayOnlineButton } from "@/components/lms/student/pay-online-button";
 import { saveMyRegistration } from "@/app/(account)/dashboard/registration-actions";
 import { RegistrationForm } from "@/components/lms/student/registration-form";
-import { RegistrationSummaryRows } from "@/components/lms/student/registration-summary";
+import { RegistrationScheduleRows, RegistrationSummaryRows } from "@/components/lms/student/registration-summary";
 import { PageHero } from "@/components/shared/page-hero";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -18,7 +18,7 @@ import { getPublishedCourseBySlug } from "@/lib/catalog/server";
 import { formatMoney } from "@/lib/format";
 import { courseEnrolmentChoices } from "@/lib/lms/enrolment-options";
 import { formatDate } from "@/lib/format-date";
-import { registrationStatusLabel, WEEKDAY_LABELS, WEEKDAYS } from "@/lib/lms/registration";
+import { registrationStatusLabel } from "@/lib/lms/registration";
 import { claimGuestRegistrations } from "@/lib/lms/server/guest-enrolment";
 import { getOwnRegistration } from "@/lib/lms/server/registrations";
 import { onlinePaymentsStatus } from "@/lib/payments/razorpay";
@@ -107,19 +107,11 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
   }
 
   const r = registration!;
-  const details = r.details;
   const summary = (
     <dl className="flex flex-col text-sm">
       <Row label="Course">{r.courseTitle}</Row>
       <RegistrationSummaryRows r={r} />
-      {details.preferredBatchId ? (
-        <Row label="Chosen batch">{batches.find((b) => b.id === details.preferredBatchId)?.schedule ?? "Selected (confirmed once payment is verified)"}</Row>
-      ) : (
-        <>
-          <Row label="Preferred days">{WEEKDAYS.filter((d) => details.preferredDays.includes(d)).map((d) => WEEKDAY_LABELS[d]).join(", ")}</Row>
-          <Row label="Preferred times (IST)">{details.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
-        </>
-      )}
+      <RegistrationScheduleRows r={r} />
     </dl>
   );
 
@@ -141,7 +133,7 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
             </p>
           ) : (
           <p className="text-sm text-muted-foreground">
-            Your preferred days and times are requests, not a confirmed booking.{" "}
+            {r.mode === "batch" ? "The academy assigns your batch once your payment is verified. " : "Your preferred days and times are requests, not a confirmed booking. "}
             {r.mode === "batch"
               ? `The ${formatMoney(r.initialAmountMinor)} pays for your first class and is deducted on your first monthly invoice — never charged twice; classes held are invoiced at the end of each calendar month, due within 3 days.`
               : `The ${formatMoney(r.initialAmountMinor)} pays for your first individual session and is deducted on your first monthly invoice; sessions held are invoiced at the end of each calendar month, due within 3 days.`}{" "}
@@ -181,7 +173,7 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
             {r.kind === "special"
               ? "Your programme registration is confirmed. The programme appears under My courses on your dashboard."
               : r.mode === "batch"
-              ? "The academy will place you in a batch that suits your preferred days and times. Your class schedule appears on your dashboard once you are assigned."
+              ? "Your enrolment is pending batch allocation: the academy will assign you to a batch with a free seat. The batch timing and your classes appear on your dashboard once you are assigned."
               : "The academy will confirm your session schedule. It appears on your dashboard once confirmed."}
           </p>
         )}
@@ -210,7 +202,7 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
 export default function EnrolPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <>
-      <PageHero eyebrow="Enrol" title="Join a course" description="Choose batch or individual classes, tell us about the learner, then pay for the first class to confirm your place." />
+      <PageHero eyebrow="Enrol" title="Join a course" description="Choose batch or individual classes, tell us about the learner, then pay for the first class. Batch students are assigned to a batch by the academy." />
       <Section spacing="sm">
         <Suspense fallback={<LoadingState label="Loading…" />}>
           <Enrol params={params} searchParams={searchParams} />

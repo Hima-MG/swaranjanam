@@ -19,10 +19,10 @@ export interface BatchChoice {
 }
 
 /** Assigns a paid batch registration. Payment, course, capacity and schedule conflicts are re-checked on the server. */
-export function AssignBatchForm({ registrationId, batches, defaultBatchId }: { registrationId: string; batches: BatchChoice[]; defaultBatchId?: string | null }) {
+export function AssignBatchForm({ registrationId, batches }: { registrationId: string; batches: BatchChoice[] }) {
   const { pending, error, fieldErrors, success, run } = useServerAction();
   const available = batches.filter((b) => !b.disabled);
-  const defaultId = (defaultBatchId && available.some((b) => b.id === defaultBatchId) ? defaultBatchId : available[0]?.id) ?? "";
+  const defaultId = available[0]?.id ?? "";
   return (
     <form
       className="flex flex-col gap-3"
@@ -42,6 +42,7 @@ export function AssignBatchForm({ registrationId, batches, defaultBatchId }: { r
           ))}
         </NativeSelect>
         {fieldErrors.batchId && <p className="text-xs text-destructive">{fieldErrors.batchId}</p>}
+        {available.length === 0 && <p className="text-xs text-destructive">Every batch of this course is full. Create a new batch or raise the course&apos;s batch capacity.</p>}
       </div>
       {error && <FormAlert tone="error">{error}</FormAlert>}
       {success && <FormAlert tone="success">{success}</FormAlert>}

@@ -4,18 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BATCH_ALLOCATION_NOTE } from "@/components/course/batch-availability";
 import { CatalogError } from "@/components/course/catalog-states";
 import { CourseAbout } from "@/components/course/course-about";
 import { CourseBadge } from "@/components/course/course-badge";
 import { CourseFeeLine } from "@/components/course/course-fees";
 import { CourseGrid } from "@/components/course/course-grid";
 import { CourseThumbnail } from "@/components/course/course-thumbnail";
+import { LiveBatchAvailability } from "@/components/course/live-batch-availability";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Section } from "@/components/ui/section";
 import { SectionHeader } from "@/components/ui/section-header";
 import { getPublicBatches } from "@/lib/catalog/batches";
+import { courseBatchStats } from "@/lib/lms/batch-availability";
 import { FEE_TERMS } from "@/lib/catalog/public-pricing";
 import { PROGRAMME_TYPE_LABELS } from "@/lib/lms/programme";
 import { getPublishedCourseBySlug, getPublishedCourses, relatedCourses } from "@/lib/catalog/server";
@@ -62,17 +65,19 @@ export default async function CourseDetailPage({ params }: PageProps<"/courses/[
 
   const related = catalog.ok ? relatedCourses(catalog.data, course, 3) : [];
   const open = course.availability === "open";
-  const batches = open && !course.programme ? await getPublicBatches(course.id) : [];
-  const openSeats = batches.reduce((sum, b) => sum + b.seatsAvailable, 0);
+  // Batch timings and seats come live from Batch Management (never hardcoded); shown for information only.
+  const offersBatches = open && !course.programme && course.fee?.batchMinor != null;
+  const batches = offersBatches ? await getPublicBatches(course.id) : [];
+  const stats = courseBatchStats(batches);
   const details = [
     open && { icon: MonitorPlay, label: "Class", value: "Live online · Google Meet" },
     open &&
       batches.length > 0 && {
         icon: CalendarClock,
-        label: "Batch timings",
-        value: `${batches.length} ${batches.length === 1 ? "batch" : "batches"} running`,
+        label: "Active batches",
+        value: String(stats.activeBatches),
       },
-    open && batches.length > 0 && { icon: Users, label: "Seats open now", value: openSeats > 0 ? `${openSeats} across all batches` : "Full — ask to be notified" },
+    open && batches.length > 0 && { icon: Users, label: "Seats available", value: stats.seatsAvailable > 0 ? `${stats.seatsAvailable} across all batches` : "All batches full" },
     course.ageGroup && { icon: UsersRound, label: "Who it's for", value: course.ageGroup },
     course.lessonCount > 0 && { icon: BookOpen, label: "Lessons", value: `${course.lessonCount} ${course.lessonCount === 1 ? "lesson" : "lessons"}` },
   ].filter((d): d is { icon: typeof MonitorPlay; label: string; value: string } => Boolean(d));
@@ -153,11 +158,12 @@ export default async function CourseDetailPage({ params }: PageProps<"/courses/[
                       </p>
                     ) : (
                     <p className="-mt-1 text-xs text-muted-foreground">
-                      Choose batch or individual classes, add the learner&apos;s details and preferred times, then pay for the first class{" "}
+                      Choose batch or individual classes, add the learner&apos;s details, then pay for the first class{" "}
                       {course.fee
                         ? `(${[course.fee.batchMinor !== null ? `${formatMoney(course.fee.batchMinor)} batch` : "", course.fee.individualMinor !== null ? `${formatMoney(course.fee.individualMinor)} individual` : ""].filter(Boolean).join(" or ")})`
                         : ""}
-                      . It is deducted on your first monthly invoice, and your student login is created once the payment is verified.
+                      . It is deducted on your first monthly invoice, and your student login is created once the payment is verified. Batch students are then
+                      assigned to a batch by the academy.
                     </p>
                     )}
                   </>
@@ -207,20 +213,13 @@ export default async function CourseDetailPage({ params }: PageProps<"/courses/[
             </section>
           )}
 
-          {open && !course.programme && batches.length > 0 && (
+          {offersBatches && (
             <section aria-labelledby="batch-timings" className="flex flex-col gap-4">
               <h2 id="batch-timings" className="type-h2">
                 Batch timings
               </h2>
-              <ul className="flex flex-col gap-2">
-                {batches.map((b) => (
-                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
-                    <span className="font-medium text-brown">{b.schedule}</span>
-                    <Badge variant={b.full ? "secondary" : "gold"}>{b.full ? "Full" : `${b.seatsAvailable} seat${b.seatsAvailable === 1 ? "" : "s"} left`}</Badge>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-muted-foreground">Set by the academy in Batch Management — updates here as soon as a batch is added, changed or filled.</p>
+              <LiveBatchAvailability slug={course.slug} initial={batches} />
+              <p className="text-sm text-muted-foreground">{BATCH_ALLOCATION_NOTE}</p>
             </section>
           )}
 

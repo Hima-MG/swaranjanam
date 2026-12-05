@@ -150,7 +150,7 @@ export async function notifyVerifiedPayment(paymentDocId: string, via: "online" 
               ? ["Next steps: sign in to your student dashboard to access your programme."]
               : [
                   registration.mode === "batch"
-                    ? "Next steps: the academy will assign you to a suitable batch based on teacher availability and your preferred days and times."
+                    ? "Next steps: your enrolment is pending batch allocation. The academy will assign you to a batch with a free seat."
                     : "Next steps: the academy will confirm your individual class days and timings based on teacher availability and your preferences.",
                   "You will receive your confirmed schedule on your dashboard and by email.",
                   ...(registration.guest && !studentId ? ["We will also email you a link to set your password and sign in to your student dashboard."] : []),

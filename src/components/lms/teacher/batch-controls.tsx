@@ -150,7 +150,7 @@ export function BatchFormDialog({
         )
       }
       title={existing ? "Edit batch" : "Create a batch"}
-      description="No limit on learners. Only active members can see the batch's Meet link, in their own dashboard."
+      description="Seats per batch follow the course's maximum batch capacity (Course management). Only active members can see the batch's Meet link, in their own dashboard."
     >
       <form
         className="-mx-1 flex max-h-[72vh] flex-col gap-4 overflow-y-auto px-1 pb-1"
@@ -369,8 +369,23 @@ export function RemoveMemberDialog({ batchId, studentId, name }: { batchId: stri
   );
 }
 
-export function TransferMemberDialog({ batchId, studentId, name, targets }: { batchId: string; studentId: string; name: string; targets: { id: string; label: string }[] }) {
+export function TransferMemberDialog({
+  batchId,
+  studentId,
+  name,
+  targets,
+  seats = 1,
+}: {
+  batchId: string;
+  studentId: string;
+  name: string;
+  /** Other active batches of the course with seats left (a batch without room cannot be chosen; the server re-checks). */
+  targets: { id: string; label: string; seatsAvailable: number }[];
+  /** Places this learner holds (2 for Learn Together). */
+  seats?: number;
+}) {
   if (targets.length === 0) return null;
+  const open = targets.filter((t) => t.seatsAvailable >= seats);
   return (
     <ActionDialog
       trigger={
@@ -385,13 +400,14 @@ export function TransferMemberDialog({ batchId, studentId, name, targets }: { ba
       action={(d) => transferBatchMember(batchId, studentId, d.get("toBatchId"))}
     >
       <Field id="transfer-to" label="New batch">
-        <NativeSelect id="transfer-to" name="toBatchId" defaultValue={targets[0].id}>
+        <NativeSelect id="transfer-to" name="toBatchId" defaultValue={open[0]?.id ?? ""}>
           {targets.map((t) => (
-            <option key={t.id} value={t.id}>
+            <option key={t.id} value={t.id} disabled={t.seatsAvailable < seats}>
               {t.label}
             </option>
           ))}
         </NativeSelect>
+        {open.length === 0 && <p className="text-xs text-destructive">Every other batch of this course is full.</p>}
       </Field>
     </ActionDialog>
   );

@@ -28,7 +28,7 @@ export function faqItems(fee: PublicCourseFees | null): FaqItem[] {
     },
     {
       question: "How are classes conducted?",
-      answer: "Classes are 100% online via Google Meet. Each session is 1 hour long, once a week, in small batches of up to 5 students.",
+      answer: "Classes are 100% online via Google Meet. Each session is 1 hour long, once a week, in small batches. Each course page shows its current batch timings and seats left.",
     },
     { question: "What are the fees?", answer: fees },
     {
@@ -73,7 +73,7 @@ export function faqItems(fee: PublicCourseFees | null): FaqItem[] {
     },
     {
       question: "How do I enroll?",
-      answer: `Open a course under Courses & fees and select “Enrol Now”. Sign in or create a free account, choose batch or individual classes, add the learner's details and preferred days and times, and pay for the first class online. The academy then places you in a batch (or confirms your individual schedule), and your class appears on your student dashboard. You can also WhatsApp us at ${siteConfig.contact.whatsapp}.`,
+      answer: `Open a course under Courses & fees and select “Enrol Now”. Sign in or create a free account, choose batch or individual classes, add the learner's details, and pay for the first class online. You don't pick a batch: the academy assigns you to a batch with a free seat (or confirms your individual schedule), and your class appears on your student dashboard. You can also WhatsApp us at ${siteConfig.contact.whatsapp}.`,
     },
   ];
 }

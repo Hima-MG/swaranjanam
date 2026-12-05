@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { saveGuestRegistrationAction } from "@/app/(public)/enrol/actions";
 import { PayOnlineButton } from "@/components/lms/student/pay-online-button";
 import { RegistrationForm } from "@/components/lms/student/registration-form";
-import { RegistrationSummaryRows } from "@/components/lms/student/registration-summary";
+import { RegistrationScheduleRows, RegistrationSummaryRows } from "@/components/lms/student/registration-summary";
 import { PageHero } from "@/components/shared/page-hero";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -20,7 +20,7 @@ import { getPublishedCourseBySlug } from "@/lib/catalog/server";
 import { formatMoney } from "@/lib/format";
 import { courseEnrolmentChoices } from "@/lib/lms/enrolment-options";
 import { guestCookieName, parseGuestCookie } from "@/lib/lms/guest-cookie";
-import { registrationStatusLabel, WEEKDAY_LABELS, WEEKDAYS } from "@/lib/lms/registration";
+import { registrationStatusLabel } from "@/lib/lms/registration";
 import { readGuestRegistration } from "@/lib/lms/server/guest-enrolment";
 import { onlinePaymentsStatus } from "@/lib/payments/razorpay";
 
@@ -111,18 +111,7 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
       <RegistrationSummaryRows r={r} />
       <Row label="Login email">{d.email}</Row>
       <Row label="Mobile">{d.mobile}</Row>
-      {d.preferredBatchId ? (
-        <Row label="Chosen batch">{batches.find((b) => b.id === d.preferredBatchId)?.schedule ?? "Selected (confirmed once payment is verified)"}</Row>
-      ) : (
-        <>
-          <Row label="Preferred days">
-            {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
-              .map((w) => WEEKDAY_LABELS[w])
-              .join(", ")}
-          </Row>
-          <Row label="Preferred times (IST)">{d.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ")}</Row>
-        </>
-      )}
+      <RegistrationScheduleRows r={r} />
     </dl>
   );
 
@@ -144,7 +133,10 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
           ) : (
           <p className="text-sm text-muted-foreground">
             The initial payment covers your first eligible {r.mode === "batch" ? "class" : "session"}. Future payments are calculated monthly based on billable{" "}
-            {r.mode === "batch" ? "classes" : "sessions"}. Your preferred days and times are preferences, not a confirmed class schedule.
+            {r.mode === "batch" ? "classes" : "sessions"}.{" "}
+            {r.mode === "batch"
+              ? "The academy assigns your batch after your payment is verified."
+              : "Your preferred days and times are preferences, not a confirmed class schedule."}
           </p>
           )}
           {payOnline ? (
@@ -200,7 +192,7 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
 export default function GuestEnrolPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <>
-      <PageHero eyebrow="Enrol" title="Join a course" description="Choose batch or individual classes, tell us about the learner, then pay for the first class to confirm your place." />
+      <PageHero eyebrow="Enrol" title="Join a course" description="Choose batch or individual classes, tell us about the learner, then pay for the first class. Batch students are assigned to a batch by the academy." />
       <Section spacing="sm">
         <Suspense fallback={<LoadingState label="Loading…" />}>
           <GuestEnrol params={params} searchParams={searchParams} />

@@ -4,6 +4,7 @@ import { ArrowRight, Plus, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BATCH_ALLOCATION_NOTE, BatchAvailabilityList, BatchStatsLine } from "@/components/course/batch-availability";
 import { FormAlert } from "@/components/forms/form-alert";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
@@ -23,16 +24,8 @@ import {
   type RegistrationDetails,
   type TimeRange,
 } from "@/lib/lms/registration";
+import type { PublicBatch } from "@/lib/lms/batch-availability";
 import type { ActionResult } from "@/lib/lms/types";
-
-/** A course's active batch, live from Batch Management (never hardcoded). */
-export interface BatchOption {
-  id: string;
-  /** "Tuesday & Saturday, 19:00–20:00 IST". */
-  schedule: string;
-  seatsAvailable: number;
-  full: boolean;
-}
 
 /** Server Action that saves the registration (signed-in student or guest); the server re-validates everything. */
 export type SaveRegistrationAction = (
@@ -162,20 +155,22 @@ export function RegistrationForm({
   emailLocked?: boolean;
   /** Special Programme: the sessions are already scheduled (no preferred days/times). */
   fixedSchedule?: boolean;
-  /** The course's active batches, live from Batch Management. When any exist, batch class types pick one of these instead of free-text preferred days/times. */
-  batches?: BatchOption[];
+  /**
+   * The course's active batches with seats left, live from Batch Management. Shown to batch class
+   * types for INFORMATION only: students never choose or reserve a batch — the academy assigns it.
+   */
+  batches?: PublicBatch[];
 }) {
   const router = useRouter();
   const { pending, error, fieldErrors, run } = useServerAction();
   const d = initial?.details;
   const [times, setTimes] = useState<TimeRange[]>(d?.preferredTimes.length ? d.preferredTimes : [{ start: "", end: "" }]);
-  const [preferredBatchId, setPreferredBatchId] = useState<string | null>(d?.preferredBatchId ?? (batches.find((b) => !b.full)?.id ?? null));
   const [type, setType] = useState<EnrolmentType>(initial?.type && options.some((o) => o.type === initial.type) ? initial.type : (options[0]?.type ?? "batch"));
   const shared = isSharedEnrolment(type);
   const solo = options.filter((o) => !isSharedEnrolment(o.type));
   const together = options.filter((o) => isSharedEnrolment(o.type));
-  // A real batch to choose from (instead of free-text preferred days/times), only for a batch class type.
-  const showBatchPicker = classTypeOf(type) === "batch" && batches.length > 0 && !fixedSchedule;
+  // Batch class types: the academy allocates the batch — timings are shown, nothing is chosen or asked.
+  const batchAllocation = classTypeOf(type) === "batch" && !fixedSchedule;
 
   const err = (name: string) => fieldErrors[name];
   const invalid = (name: string) => (fieldErrors[name] ? { "aria-invalid": true, "aria-describedby": `${name}-error` } : {});
@@ -202,9 +197,9 @@ export function RegistrationForm({
               email: emailLocked ? defaultEmail : value("email"),
               mobile: value("mobile"),
               address: value("address"),
-              preferredDays: data.getAll("preferredDays").map(String),
-              preferredTimes: times,
-              preferredBatchId: showBatchPicker ? preferredBatchId : null,
+              // Only one-to-one students give preferred days/times (the server ignores them for batch types).
+              preferredDays: batchAllocation ? [] : data.getAll("preferredDays").map(String),
+              preferredTimes: batchAllocation ? [] : times,
               notes: value("notes"),
             }),
           {
@@ -325,33 +320,12 @@ export function RegistrationForm({
           <Label htmlFor="notes">Notes (optional)</Label>
           <Textarea id="notes" name="notes" rows={3} maxLength={REGISTRATION_LIMITS.notes} defaultValue={d?.notes} placeholder="e.g. previous music training" />
         </div>
-      ) : showBatchPicker ? (
+      ) : batchAllocation ? (
         <fieldset disabled={pending} className="flex flex-col gap-4">
-          <legend className="mb-1 font-heading text-lg font-semibold text-brown">3. Choose a batch</legend>
-          <FormAlert tone="info">Your place is confirmed in this batch once your payment is verified, if it still has room — the academy will contact you otherwise.</FormAlert>
-          <div role="radiogroup" aria-label="Batch" className="flex flex-col gap-2" {...invalid("preferredBatchId")}>
-            {batches.map((b) => (
-              <label
-                key={b.id}
-                className={`flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm has-[:checked]:border-maroon has-[:checked]:ring-2 has-[:checked]:ring-maroon/20 ${b.full ? "opacity-60" : "cursor-pointer"}`}
-              >
-                <span className="flex items-center gap-2 font-medium text-brown">
-                  <input
-                    type="radio"
-                    name="preferredBatchIdChoice"
-                    value={b.id}
-                    checked={preferredBatchId === b.id}
-                    disabled={b.full}
-                    onChange={() => setPreferredBatchId(b.id)}
-                    className="size-4 accent-maroon"
-                  />
-                  {b.schedule}
-                </span>
-                <span className={b.full ? "text-destructive" : "text-muted-foreground"}>{b.full ? "Full" : `${b.seatsAvailable} seat${b.seatsAvailable === 1 ? "" : "s"} left`}</span>
-              </label>
-            ))}
-          </div>
-          <FieldError id="preferredBatchId-error" message={err("preferredBatchId")} />
+          <legend className="mb-1 font-heading text-lg font-semibold text-brown">3. Batch timings</legend>
+          <FormAlert tone="info">{BATCH_ALLOCATION_NOTE}</FormAlert>
+          <BatchStatsLine batches={batches} />
+          <BatchAvailabilityList batches={batches} />
           <div className="flex flex-col gap-2">
             <Label htmlFor="notes">Notes (optional)</Label>
             <Textarea id="notes" name="notes" rows={3} maxLength={REGISTRATION_LIMITS.notes} defaultValue={d?.notes} placeholder="e.g. previous music training" />

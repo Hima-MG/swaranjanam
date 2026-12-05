@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/format";
-import { ENROLMENT_TYPE_LABELS, isSharedEnrolment } from "@/lib/lms/registration";
+import { ENROLMENT_TYPE_LABELS, isSharedEnrolment, WEEKDAY_LABELS, WEEKDAYS } from "@/lib/lms/registration";
 import type { RegistrationRecord } from "@/lib/lms/server/registrations";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -63,6 +63,32 @@ export function RegistrationSummaryRows({ r }: { r: RegistrationRecord }) {
           {l.guardian ? ` · parent/guardian ${l.guardian.name} (${l.guardian.relationship}), ${l.guardian.phone}` : ""}
         </Row>
       ))}
+    </>
+  );
+}
+
+/**
+ * Batch students: the academy allocates the batch (never chosen by the student).
+ * One-to-one students: their preferred days and times (requests, not bookings).
+ */
+export function RegistrationScheduleRows({ r }: { r: RegistrationRecord }) {
+  if (r.kind === "special") return null;
+  if (r.mode === "batch") {
+    return (
+      <Row label="Batch">
+        {r.batchId ? "Assigned by the academy — see your dashboard for the timing" : "Assigned by the academy after your payment is verified"}
+      </Row>
+    );
+  }
+  const d = r.details;
+  return (
+    <>
+      <Row label="Preferred days">
+        {WEEKDAYS.filter((w) => d.preferredDays.includes(w))
+          .map((w) => WEEKDAY_LABELS[w])
+          .join(", ") || "—"}
+      </Row>
+      <Row label="Preferred times (IST)">{d.preferredTimes.map((t) => `${t.start}–${t.end}`).join(", ") || "—"}</Row>
     </>
   );
 }

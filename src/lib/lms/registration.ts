@@ -3,15 +3,19 @@
 // No runtime imports: unit-tested and safe in Client Components (early form
 // feedback). The server re-validates everything (lib/lms/server/registrations.ts).
 //
-// Flow: a signed-in student picks an OPEN course and a class type, gives their
-// details and preferred days/times (requests, not bookings), and pays the
-// initial amount through the existing Razorpay flow:
+// Flow: a student picks an OPEN course and a class type, gives their details
+// and pays the initial amount through the existing Razorpay flow:
 //   * batch:      ₹400 = the first-class payment (pays the first eligible class);
 //   * individual: ₹750 = the first individual session.
 //   Both are deducted on the monthly invoice that lists that class/session —
 //   never charged twice; later classes are invoiced per calendar month.
-// After the server has verified the payment, a teacher assigns a batch (batch)
-// or confirms the schedule (individual).
+// After the server has verified the payment, the academy (an administrator or
+// teacher) assigns a batch (batch) or confirms the schedule (individual).
+//
+// Batch allocation belongs to the academy: a batch student sees the course's
+// batch timings and seats left (information only) but never chooses, requests
+// or reserves a batch, and gives no preferred days/times. One-to-one students
+// still give preferred days/times, which the teacher uses to set their schedule.
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -208,12 +212,10 @@ export interface RegistrationDetails {
   preferredDays: Weekday[];
   preferredTimes: TimeRange[];
   /**
-   * An actual batch the student chose from the course's live Batch Management
-   * list (never free text). When set, it stands in for preferredDays/Times —
-   * the server re-validates it is still an active batch of this course with
-   * room, and only places the student in it once the enrolment is paid
-   * (server/registrations.ts autoAssignBatchAfterPayment); the academy can
-   * still place the student in a different batch if it has since filled.
+   * READ-ONLY history: a batch picked on the enrolment form while a student
+   * batch picker existed (removed — the academy allocates batches). Kept as
+   * stored on older registrations and shown to the academy as a note only;
+   * never set by new registrations and never used to place a student.
    */
   preferredBatchId: string | null;
   notes: string;
@@ -257,11 +259,6 @@ export function normalizeMobile(value: unknown): string | null {
 
 const PHONE = /^\+?[0-9][0-9 -]{6,18}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Same shape as lib/lms/validation.ts isValidId — duplicated, not imported, to keep this module import-free.
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-function isValidId(value: unknown): value is string {
-  return typeof value === "string" && ID_PATTERN.test(value);
-}
 
 /** "  Meera  K " → "meera k" (to tell two learners apart). */
 function normalizeName(name: string): string {
@@ -322,8 +319,12 @@ function parseLearner(input: Record<string, unknown>, today: string, prefix: str
 export function parseRegistrationDetails(
   input: Record<string, unknown>,
   today: string,
-  /** fixedSchedule: a Special Programme has set session dates, so no preferred days/times are asked. */
-  opts: { shared?: boolean; fixedSchedule?: boolean } = {},
+  /**
+   * fixedSchedule: a Special Programme has set session dates, so no preferred days/times are asked.
+   * batchAllocation: a batch class type — the academy allocates the batch, so no preferred days/times
+   * are asked and any sent are ignored (never stored as a batch request).
+   */
+  opts: { shared?: boolean; fixedSchedule?: boolean; batchAllocation?: boolean } = {},
 ): { value: RegistrationDetails | null; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const email = text(input.email, REGISTRATION_LIMITS.email).toLowerCase();
@@ -355,16 +356,12 @@ export function parseRegistrationDetails(
   }
   const first = learners[0];
 
-  // An actual batch chosen from the live list stands in for preferredDays/Times
-  // (its own schedule already says when classes are); format only here — the
-  // server re-checks it is still an active batch of this course with room.
-  const preferredBatchId = isValidId(input.preferredBatchId) ? input.preferredBatchId : null;
-  const batchChosen = preferredBatchId !== null;
+  // Batch class types: the academy allocates the batch — no preferences are asked or kept.
+  const noPreferences = opts.batchAllocation === true;
+  const d = noPreferences ? { days: [] as Weekday[], ok: true } : days(input.preferredDays);
+  if (!d.ok || (d.days.length === 0 && !opts.fixedSchedule && !noPreferences)) errors.preferredDays = "Choose at least one preferred day.";
 
-  const d = days(input.preferredDays);
-  if (!d.ok || (d.days.length === 0 && !opts.fixedSchedule && !batchChosen)) errors.preferredDays = "Choose at least one preferred day.";
-
-  const rawTimes = Array.isArray(input.preferredTimes) ? input.preferredTimes : [];
+  const rawTimes = !noPreferences && Array.isArray(input.preferredTimes) ? input.preferredTimes : [];
   const preferredTimes: TimeRange[] = [];
   for (const t of rawTimes.slice(0, REGISTRATION_LIMITS.maxTimes + 1)) {
     const r = (t ?? {}) as Record<string, unknown>;
@@ -376,7 +373,7 @@ export function parseRegistrationDetails(
     if (!preferredTimes.some((p) => p.start === r.start && p.end === r.end)) preferredTimes.push({ start: r.start, end: r.end });
   }
   if (preferredTimes.length > REGISTRATION_LIMITS.maxTimes) errors.preferredTimes = `Give at most ${REGISTRATION_LIMITS.maxTimes} preferred times.`;
-  if (!errors.preferredTimes && preferredTimes.length === 0 && !opts.fixedSchedule && !batchChosen) errors.preferredTimes = "Add at least one preferred time.";
+  if (!errors.preferredTimes && preferredTimes.length === 0 && !opts.fixedSchedule && !noPreferences) errors.preferredTimes = "Add at least one preferred time.";
 
   const notes = text(input.notes, REGISTRATION_LIMITS.notes);
 
@@ -392,7 +389,8 @@ export function parseRegistrationDetails(
       guardian: first.guardian,
       preferredDays: d.days,
       preferredTimes: preferredTimes.sort((a, b) => a.start.localeCompare(b.start)),
-      preferredBatchId,
+      // Students never choose a batch (the academy allocates it).
+      preferredBatchId: null,
       notes,
       learners,
     },

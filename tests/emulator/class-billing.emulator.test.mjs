@@ -795,10 +795,15 @@ describe("website registration + Razorpay Test Mode checkout (existing payment f
     assert.equal((await db.collection("registrations").where("studentId", "==", "rg-g0").get()).size, 0);
   });
 
-  test("details validation runs on the server (guardian for under-18s, preferred days and times)", async () => {
+  test("details validation runs on the server (guardian for under-18s, preferred days and times for one-to-one)", async () => {
     const { saveRegistration } = await regs();
-    const err = await saveRegistration(student("rg-g1"), { slug: enrolSlug, mode: "batch", details: details({ age: "", dateOfBirth: "2016-05-20", preferredDays: [], preferredTimes: [] }) }, NOW).catch((e) => e);
+    const err = await saveRegistration(student("rg-g1"), { slug: enrolSlug, mode: "individual", details: details({ age: "", dateOfBirth: "2016-05-20", preferredDays: [], preferredTimes: [] }) }, NOW).catch((e) => e);
     assert.ok(err.fieldErrors.guardianName && err.fieldErrors.preferredDays && err.fieldErrors.preferredTimes);
+    // Batch: the academy allocates the batch, so no preferred days/times are asked — only the guardian is missing.
+    const batchErr = await saveRegistration(student("rg-g1"), { slug: enrolSlug, mode: "batch", details: details({ age: "", dateOfBirth: "2016-05-20", preferredDays: [], preferredTimes: [] }) }, NOW).catch((e) => e);
+    assert.ok(batchErr.fieldErrors.guardianName);
+    assert.equal(batchErr.fieldErrors.preferredDays, undefined);
+    assert.equal(batchErr.fieldErrors.preferredTimes, undefined);
     assert.equal((await db.collection("registrations").where("studentId", "==", "rg-g1").get()).size, 0);
   });
 
