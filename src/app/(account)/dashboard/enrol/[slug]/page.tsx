@@ -100,7 +100,7 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
           // Only the enrolment types this course offers, priced on the server again at save time.
           options={courseEnrolmentChoices(course)}
           fixedSchedule={Boolean(course.programme)}
-          batches={batches}
+          // No batch picker at enrolment: students give preferred days/times and the academy assigns a batch.
         />
       </div>
     );
