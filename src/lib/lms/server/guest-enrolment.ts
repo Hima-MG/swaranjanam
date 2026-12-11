@@ -12,6 +12,7 @@ import { ENROLMENT_TYPE_LABELS, isSharedEnrolment, istToday, learnerNamesLabel, 
 import { AccessError } from "@/lib/lms/server/access";
 import { col, db } from "@/lib/lms/server/db";
 import { grantProgrammeAccess } from "@/lib/lms/server/class-billing";
+import { syncRegistrationAfterPayment } from "@/lib/lms/server/batches";
 import {
   assertProgrammePlace,
   autoAssignBatchAfterPayment,
@@ -264,7 +265,10 @@ async function linkRegistrationTo(ref: FirebaseFirestore.DocumentReference, uid:
     return true;
   });
   // The guest's chosen batch (if any) is only tried now: studentId exists from this point on.
-  if (linked) await autoAssignBatchAfterPayment(ref.id);
+  if (linked) {
+    await autoAssignBatchAfterPayment(ref.id);
+    await syncRegistrationAfterPayment(ref.id);
+  }
   return linked;
 }
 
