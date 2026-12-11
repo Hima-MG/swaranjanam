@@ -59,6 +59,8 @@ export const COLLECTIONS = {
   batches: "batches",
   batchMembers: "batchMembers",
   batchMembershipLocks: "batchMembershipLocks",
+  // Batch learning materials (lib/lms/server/materials.ts).
+  batchMaterials: "batchMaterials",
   billingAccounts: "billingAccounts",
   billableClasses: "billableClasses",
   invoices: "invoices",

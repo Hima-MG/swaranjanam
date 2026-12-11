@@ -20,6 +20,7 @@ import { getOwnClassBilling } from "@/lib/lms/server/class-billing";
 import { formatMoney } from "@/lib/format";
 import { getOwnBilling } from "@/lib/lms/server/billing";
 import { listOwnClasses } from "@/lib/lms/server/classes";
+import { MyLearning } from "@/components/lms/student/my-learning";
 import { TestimonialPanel } from "@/components/lms/student/testimonial-panel";
 import { UpcomingClasses } from "@/components/lms/student/upcoming-classes";
 import { VerifyEmailButton } from "@/components/lms/student/verify-email-button";
@@ -201,6 +202,10 @@ async function StudentDashboard() {
             )}
           </section>
         ))}
+
+        <Suspense fallback={<LoadingState label="Loading your learning materials…" />}>
+          <MyLearning user={user} />
+        </Suspense>
 
         <section aria-labelledby="live-classes" className="flex flex-col gap-3">
           <h2 id="live-classes" className="type-h3">

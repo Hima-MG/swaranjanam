@@ -80,6 +80,9 @@ export interface UploadTicket {
   maxBytes: number;
 }
 
+/** "upload" assets are public by URL; "authenticated" ones need a signed delivery URL. */
+export type DeliveryType = "upload" | "authenticated";
+
 /** What a course upload is for; each has its own sub-folder of the course folder. */
 export type CoursePurpose = "thumbnail" | "cover" | "resource";
 
@@ -106,24 +109,23 @@ function rawSuffix(kind: UploadKind, fileName: string | undefined): string {
  * Signs a single upload into `prefix` (a folder ending in "/"). Signatures are
  * valid for one hour (Cloudinary rejects older timestamps).
  */
-function ticketFor(prefix: string, kind: UploadKind, fileName?: string): UploadTicket {
+function ticketFor(prefix: string, kind: UploadKind, fileName?: string, deliveryType: DeliveryType = "upload"): UploadTicket {
   const { cloudName, apiKey, apiSecret } = readConfig();
   const rule = UPLOAD_RULES[kind];
   const publicId = `${prefix}${randomUUID()}${rawSuffix(kind, fileName)}`;
-  const params = {
+  const params: Record<string, string | number> = {
     public_id: publicId,
     timestamp: Math.floor(Date.now() / 1000),
     allowed_formats: rule.formats.join(","),
     overwrite: "false",
   };
+  // "authenticated" assets can only be delivered through a URL signed by the server.
+  if (deliveryType !== "upload") params.type = deliveryType;
   return {
     uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/${rule.resourceType}/upload`,
     fields: {
+      ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
       api_key: apiKey,
-      public_id: params.public_id,
-      timestamp: String(params.timestamp),
-      allowed_formats: params.allowed_formats,
-      overwrite: params.overwrite,
       signature: sign(params, apiSecret),
     },
     publicId,
@@ -142,6 +144,37 @@ export function createSubmissionUploadTicket(studentId: string, kind: "audio" | 
   return ticketFor(`${submissionFolder(studentId)}/`, kind);
 }
 
+/** Folder for one batch's learning materials (authenticated delivery). */
+export function batchMaterialFolder(batchId: string): string {
+  if (!SAFE_SEGMENT.test(batchId)) throw new MediaValidationError("Invalid batch id.");
+  return `${readConfig().rootFolder}/batches/${batchId}/materials/`;
+}
+
+/** A batch learning material (PDF / audio). Callers must have authorised the teacher for the batch. */
+export function createBatchMaterialTicket(batchId: string, kind: "pdf" | "audio"): UploadTicket {
+  return ticketFor(batchMaterialFolder(batchId), kind, undefined, "authenticated");
+}
+
+export function verifyBatchMaterialAsset(batchId: string, kind: "pdf" | "audio", receipt: UploadReceipt): Promise<VerifiedAsset> {
+  return verifyInFolder(batchMaterialFolder(batchId), kind, receipt, "authenticated");
+}
+
+/**
+ * Signed delivery URL for an authenticated asset (Cloudinary URL signature:
+ * first 8 characters of URL-safe base64 SHA-1 over "<transformation>/<public_id>.<format>"
+ * plus the API secret). Only generate one for a viewer the server has authorised;
+ * the bare asset URL is refused by Cloudinary.
+ */
+export function signedDeliveryUrl(asset: { publicId: string; resourceType: CloudinaryResourceType; format: string; version: number }, opts: { attachment?: boolean } = {}): string {
+  const { cloudName, apiSecret } = readConfig();
+  const source = asset.resourceType === "raw" ? asset.publicId : `${asset.publicId}.${asset.format}`;
+  const transformation = opts.attachment && asset.resourceType !== "raw" ? "fl_attachment" : "";
+  const toSign = [transformation, source].filter(Boolean).join("/");
+  const signature = createHash("sha1").update(toSign + apiSecret).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").slice(0, 8);
+  const parts = [`https://res.cloudinary.com/${cloudName}`, asset.resourceType, "authenticated", `s--${signature}--`, transformation, `v${asset.version}`, source];
+  return parts.filter(Boolean).join("/");
+}
+
 /** What the browser reports back after a successful upload. Treated as untrusted. */
 export interface UploadReceipt {
   publicId: string;
@@ -151,6 +184,7 @@ export interface UploadReceipt {
 
 export interface VerifiedAsset {
   publicId: string;
+  version: number;
   resourceType: CloudinaryResourceType;
   url: string;
   format: string;
@@ -179,7 +213,7 @@ export function verifySubmissionAsset(studentId: string, kind: "audio" | "video"
   return verifyInFolder(`${submissionFolder(studentId)}/`, kind, receipt);
 }
 
-async function verifyInFolder(expectedPrefix: string, kind: UploadKind, receipt: UploadReceipt): Promise<VerifiedAsset> {
+async function verifyInFolder(expectedPrefix: string, kind: UploadKind, receipt: UploadReceipt, deliveryType: DeliveryType = "upload"): Promise<VerifiedAsset> {
   const { cloudName, apiKey, apiSecret } = readConfig();
   const rule = UPLOAD_RULES[kind];
 
@@ -206,7 +240,7 @@ async function verifyInFolder(expectedPrefix: string, kind: UploadKind, receipt:
 
   // Authoritative details straight from Cloudinary.
   const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/resources/${rule.resourceType}/upload/${receipt.publicId
+    `https://api.cloudinary.com/v1_1/${cloudName}/resources/${rule.resourceType}/${deliveryType}/${receipt.publicId
       .split("/")
       .map(encodeURIComponent)
       .join("/")}`,
@@ -225,6 +259,7 @@ async function verifyInFolder(expectedPrefix: string, kind: UploadKind, receipt:
     format?: string;
     bytes: number;
     secure_url: string;
+    version: number;
     is_audio?: boolean;
   };
 
@@ -239,12 +274,13 @@ async function verifyInFolder(expectedPrefix: string, kind: UploadKind, receipt:
     problem = "That file does not contain audio.";
   }
   if (problem) {
-    await deleteAsset(asset.public_id, rule.resourceType);
+    await deleteAsset(asset.public_id, rule.resourceType, deliveryType);
     throw new MediaValidationError(problem);
   }
 
   return {
     publicId: asset.public_id,
+    version: asset.version,
     resourceType: rule.resourceType,
     url: asset.secure_url,
     format,
@@ -256,10 +292,11 @@ async function verifyInFolder(expectedPrefix: string, kind: UploadKind, receipt:
  * Deletes an asset. Best effort: failures are logged (without secrets) and
  * swallowed, so a Cloudinary outage never blocks removing a lesson resource.
  */
-export async function deleteAsset(publicId: string, resourceType: CloudinaryResourceType): Promise<void> {
+export async function deleteAsset(publicId: string, resourceType: CloudinaryResourceType, deliveryType: DeliveryType = "upload"): Promise<void> {
   try {
     const { cloudName, apiKey, apiSecret } = readConfig();
-    const params = { public_id: publicId, timestamp: Math.floor(Date.now() / 1000), invalidate: "true" };
+    const params: Record<string, string | number> = { public_id: publicId, timestamp: Math.floor(Date.now() / 1000), invalidate: "true" };
+    if (deliveryType !== "upload") params.type = deliveryType;
     const body = new URLSearchParams({
       ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
       api_key: apiKey,
