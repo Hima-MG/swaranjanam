@@ -33,6 +33,7 @@ import type { CourseScheduleInfo } from "@/lib/lms/course-pricing";
 //   batches/{autoId}                      — name, course, teacher, schedule, Meet link (no size limit)
 //   batchMembers/{batchId}_{studentId}    — membership history (active / removed / transferred)
 //   batchMembershipLocks/{studentId}_{courseId} — at most one active batch per learner per course
+//   batchMaterials/{autoId}               — batch learning materials (YouTube / PDF / audio / link), draft | published
 //   billingAccounts/ba_{student}_{course}_{mode} — per-learner billing: advance ledger and suspension state
 //   billableClasses/{classId}             — create-once: a batch class is charged at most once per student
 //   invoices/{accountId}_{YYYY-MM}        — one MONTHLY invoice per batch account (never edited; see invoiceAdjustments)

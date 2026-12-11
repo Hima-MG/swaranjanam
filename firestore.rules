@@ -16,6 +16,13 @@ rules_version = '2';
 //   liveClasses/{autoId}                 server only; students see their own via the app
 //   billingAccounts/{ba_…}               server only; read by the rules to pause access while suspended
 //   registrations/{uid}_{slug}           server only (website registrations: learner details); catch-all deny
+//   batchMaterials/{autoId}              batchId, courseId, status: draft | published.
+//                                        Teachers read any; a student may read only a
+//                                        PUBLISHED material of a batch they are an ACTIVE
+//                                        member of (batchMembers/{batchId}_{uid}), and not
+//                                        while that course's billing is suspended. Files are
+//                                        Cloudinary "authenticated" assets: records hold no
+//                                        URL; the server signs one per authorised view.
 //   auditLogs/{autoId}                   teacher-only (server); no client access
 //   testimonials/{autoId}                server only; public site shows approved + consented
 //                                        ones through the app. Covered by the catch-all deny.
@@ -113,6 +120,22 @@ service cloud.firestore {
     match /lessonProgress/{progressId} {
       allow get: if isSignedIn() && resource.data.studentId == request.auth.uid;
       allow list: if false;
+      allow write: if false;
+    }
+
+    function activeBatchMember(batchId) {
+      let path = /databases/$(database)/documents/batchMembers/$(batchId + "_" + request.auth.uid);
+      return isSignedIn() && exists(path) && get(path).data.status == "active";
+    }
+
+    match /batchMaterials/{materialId} {
+      allow get: if isTeacher()
+        || (resource.data.status == "published"
+            && activeBatchMember(resource.data.batchId)
+            && !suspendedAccount(resource.data.courseId, "batch")
+            && !suspendedAccount(resource.data.courseId, "individual"));
+      allow list: if false;
+      // Students can never create, modify or delete materials (server only).
       allow write: if false;
     }
 

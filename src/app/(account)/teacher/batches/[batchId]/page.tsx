@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { AddMemberForm, BatchFormDialog, DeleteBatchDialog, RemoveMemberDialog, ScheduleBatchClassDialog, TransferMemberDialog } from "@/components/lms/teacher/batch-controls";
+import { BatchMaterialsManager } from "@/components/lms/teacher/batch-materials-manager";
 import { CancelClassDialog, RecordOutcomeDialog } from "@/components/lms/teacher/class-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ import { CLASS_STATUS_LABELS, formatClassTime } from "@/lib/lms/classes";
 import type { LiveClassRecord } from "@/lib/lms/classes";
 import { getBatchDetail, listCourseOptions, listTeachers } from "@/lib/lms/server/batches";
 import { getAccountsBillingStatus } from "@/lib/lms/server/class-billing";
+import { listBatchMaterials } from "@/lib/lms/server/materials";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Batch · Teacher" };
 
@@ -29,6 +32,7 @@ const ROSTER_STATE_LABELS = {
 } as const;
 
 type Params = PageProps<"/teacher/batches/[batchId]">["params"];
+type SearchParams = PageProps<"/teacher/batches/[batchId]">["searchParams"];
 
 function outcomeLabel(c: LiveClassRecord): string {
   if (c.status === "cancelled") {
@@ -38,11 +42,14 @@ function outcomeLabel(c: LiveClassRecord): string {
   return CLASS_STATUS_LABELS[c.status];
 }
 
-async function BatchDetail({ params }: { params: Params }) {
-  const { batchId } = await params;
+async function BatchDetail({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
+  const [{ batchId }, query] = await Promise.all([params, searchParams]);
+  const tab = query.tab === "materials" ? "materials" : "overview";
   const teacher = await requireRole("teacher", `/teacher/batches/${batchId}`);
   const [detail, courses, teachers] = await Promise.all([getBatchDetail(teacher, batchId), listCourseOptions(teacher), listTeachers(teacher)]);
   if (!detail) notFound();
+  // Scoped to this batch's real id (the route param, re-verified on the server).
+  const materials = tab === "materials" ? await listBatchMaterials(teacher, detail.batch.id) : [];
   const { batch, members, accounts, sessions, candidates, transferTargets } = detail;
   const active = members.filter((m) => m.status === "active");
   const names = new Map(members.map((m) => [m.studentId, m.studentName]));
@@ -91,6 +98,26 @@ async function BatchDetail({ params }: { params: Params }) {
         </div>
       </div>
 
+      <nav aria-label="Batch sections" className="flex gap-1 border-b border-border">
+        {([
+          ["overview", "Learners & classes", `/teacher/batches/${batch.id}`],
+          ["materials", "Learning materials", `/teacher/batches/${batch.id}?tab=materials`],
+        ] as const).map(([key, label, href]) => (
+          <Link
+            key={key}
+            href={href}
+            aria-current={tab === key ? "page" : undefined}
+            className={cn("-mb-px border-b-2 px-4 py-2 text-sm font-semibold transition-colors", tab === key ? "border-maroon text-maroon" : "border-transparent text-muted-foreground hover:text-brown")}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "materials" ? (
+        <BatchMaterialsManager batchId={batch.id} materials={materials} />
+      ) : (
+      <>
       <section aria-labelledby="members" className="flex flex-col gap-4">
         <h2 id="members" className="type-h3">Learners</h2>
         <AddMemberForm batchId={batch.id} candidates={candidates} disabled={batch.status !== "active"} />
@@ -181,14 +208,16 @@ async function BatchDetail({ params }: { params: Params }) {
           Attended and absent are charged per student and invoiced at the end of each calendar month (due within 3 days). Each student&apos;s first eligible class is paid by the initial enrolment payment, deducted on its monthly invoice. Academy-cancelled, rescheduled and unknown-attendance classes are not charged. A charged class cannot be changed to a non-billable outcome; use a credit note on the invoice instead.
         </p>
       </section>
+      </>
+      )}
     </div>
   );
 }
 
-export default function TeacherBatchPage({ params }: PageProps<"/teacher/batches/[batchId]">) {
+export default function TeacherBatchPage({ params, searchParams }: PageProps<"/teacher/batches/[batchId]">) {
   return (
     <Suspense fallback={<LoadingState label="Loading batch…" />}>
-      <BatchDetail params={params} />
+      <BatchDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
