@@ -1,6 +1,6 @@
 import "server-only";
 
-import { FieldValue, Timestamp, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentData, type DocumentReference, type DocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 
 import { resolveRole } from "@/lib/auth/constants";
 import type { SessionUser } from "@/lib/auth/session";
@@ -197,7 +197,9 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
     if (batch.status !== "active") throw new AccessError("This batch is inactive. Choose an active batch.");
     // Website registration (paid initial payment): validated here, in the same transaction.
     // The course is always read: its "Maximum batch capacity" setting bounds this batch.
-    const registrationRef = opts.registrationId ? col("registrations").doc(opts.registrationId) : null;
+    // Added from the batch page (no registration named): the student's own paid, unplaced
+    // registration for this course is used, so its verified payment pays the first class.
+    const registrationRef = opts.registrationId ? col("registrations").doc(opts.registrationId) : await findPaidBatchRegistration(tx, student.uid, batch.courseId);
     const [registrationSnap, courseSnap] = await Promise.all([
       registrationRef ? tx.get(registrationRef) : Promise.resolve(null),
       tx.get(col("courses").doc(batch.courseId)),
@@ -307,25 +309,14 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
       ? { status: "verified" as const, amountMinor: Number(registration.initialAmountMinor) || 0, appliedMinor: 0, paymentId: String(registration.paymentId) }
       : null;
     if (prepaid) {
-      tx.create(col("advanceLedger").doc(), {
+      writeRegistrationPlacement(tx, actor, {
         accountId,
         studentId: student.uid,
-        kind: "received",
-        amountMinor: prepaid.amountMinor,
-        paymentId: prepaid.paymentId,
-        registrationId: registrationRef!.id,
-        at: now,
-        by: actor.uid,
-      });
-      if (paymentSnap?.exists) tx.update(paymentRef!, { accountId, courseId: batch.courseId, updatedAt: now });
-      tx.update(registrationRef!, {
-        status: "assigned",
         courseId: batch.courseId,
-        batchId: batch.id,
-        accountId,
-        assignedAt: now,
-        updatedAt: now,
-        history: FieldValue.arrayUnion(historyEntry(actor, `Assigned to batch ${batch.name} (${batch.schedule})`)),
+        batch,
+        registrationRef: registrationRef!,
+        paymentRef: paymentSnap?.exists ? paymentRef : null,
+        prepaid,
       });
     }
     if (existingAccount && prepaid && existingAccount.advance.status === "awaiting") {
@@ -356,8 +347,127 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
       // Existing account (e.g. re-joining): charges, invoices and advance are kept exactly as they are.
       tx.update(accountRef, { batchId: batch.id, history: FieldValue.arrayUnion(historyEntry(actor, `Joined batch ${batch.name}`)) });
     }
-    return { accountId, created: !existingAccount, batchName: batch.name };
+    return { accountId, created: !existingAccount, batchName: batch.name, firstClassPrepaid: prepaid !== null || (existingAccount !== null && existingAccount.advance.status !== "awaiting") };
   });
+}
+
+/** A student's paid, not yet placed, regular batch registration for a course (its verified payment is the first-class payment). */
+async function findPaidBatchRegistration(tx: Transaction, studentId: string, courseId: string): Promise<DocumentReference | null> {
+  const snap = await tx.get(col("registrations").where("studentId", "==", studentId));
+  const match = snap.docs
+    .filter((d) => d.get("status") === "paid" && d.get("mode") === "batch" && d.get("kind") !== "special" && d.get("courseId") === courseId && !d.get("batchId") && d.get("paymentId"))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return match[0]?.ref ?? null;
+}
+
+type Prepaid = { status: "verified"; amountMinor: number; appliedMinor: number; paymentId: string };
+
+/** The paid registration is placed: ledger entry, payment linked to the account, registration "assigned". */
+function writeRegistrationPlacement(
+  tx: Transaction,
+  actor: SessionUser,
+  p: { accountId: string; studentId: string; courseId: string; batch: { id: string; name: string; schedule: string }; registrationRef: DocumentReference; paymentRef: DocumentReference | null; prepaid: Prepaid },
+) {
+  const now = FieldValue.serverTimestamp();
+  tx.create(col("advanceLedger").doc(), {
+    accountId: p.accountId,
+    studentId: p.studentId,
+    kind: "received",
+    amountMinor: p.prepaid.amountMinor,
+    paymentId: p.prepaid.paymentId,
+    registrationId: p.registrationRef.id,
+    at: now,
+    by: actor.uid,
+  });
+  if (p.paymentRef) tx.update(p.paymentRef, { accountId: p.accountId, courseId: p.courseId, updatedAt: now });
+  tx.update(p.registrationRef, {
+    status: "assigned",
+    courseId: p.courseId,
+    batchId: p.batch.id,
+    accountId: p.accountId,
+    assignedAt: now,
+    updatedAt: now,
+    history: FieldValue.arrayUnion(historyEntry(actor, `Assigned to batch ${p.batch.name} (${p.batch.schedule})`)),
+  });
+}
+
+/** Payment sync runs as this system actor. */
+export const PAYMENT_SYNC_ACTOR: SessionUser = { uid: "payment-sync", email: null, name: "Payment sync", role: "teacher" };
+
+export type RegistrationSyncResult =
+  | { outcome: "applied" | "would_apply"; registrationId: string; studentId: string; accountId: string; batchId: string; paymentId: string; amountMinor: number }
+  | { outcome: "skipped"; registrationId: string; reason: string };
+
+/**
+ * A verified website registration payment whose student is ALREADY in a batch
+ * of that course (e.g. added from the batch page before this was detected, or
+ * the registration was paid after the academy placed them): the payment becomes
+ * the account's first-class payment, exactly as if the registration had been
+ * assigned. Applied only on verified evidence — a verified, paid payment record
+ * for this registration with the same amount as the account's first-class
+ * payment, not already applied to any account. Idempotent; `apply: false`
+ * returns what it would do without writing (dry run).
+ */
+export async function syncPaidRegistrationToBatchAccount(
+  registrationId: string,
+  opts: { apply?: boolean; actor?: SessionUser } = {},
+): Promise<RegistrationSyncResult> {
+  const apply = opts.apply ?? true;
+  const actor = opts.actor ?? PAYMENT_SYNC_ACTOR;
+  const registrationRef = col("registrations").doc(registrationId);
+  return db().runTransaction(async (tx): Promise<RegistrationSyncResult> => {
+    const skip = (reason: string): RegistrationSyncResult => ({ outcome: "skipped", registrationId, reason });
+    const reg = (await tx.get(registrationRef)).data();
+    if (!reg) return skip("registration not found");
+    if (reg.status !== "paid") return skip(`registration is ${String(reg.status)}`);
+    if (reg.mode !== "batch" || reg.kind === "special") return skip("not a regular batch registration");
+    if (!reg.studentId || !reg.courseId) return skip("student account not linked yet");
+    if (reg.batchId || reg.accountId) return skip("registration already placed");
+    if (!reg.paymentId) return skip("no payment on the registration");
+    const studentId = String(reg.studentId);
+    const courseId = String(reg.courseId);
+    const paymentId = String(reg.paymentId);
+    const accountId = accountIdFor(studentId, courseId, "batch");
+    const paymentRef = col("payments").doc(paymentId);
+    const accountRef = col("billingAccounts").doc(accountId);
+    const lockRef = col("batchMembershipLocks").doc(membershipLockId(studentId, courseId));
+    const [paymentSnap, accountSnap, lockSnap, usedSnap] = await Promise.all([
+      tx.get(paymentRef),
+      tx.get(accountRef),
+      tx.get(lockRef),
+      tx.get(col("advanceLedger").where("paymentId", "==", paymentId)),
+    ]);
+    const payment = paymentSnap.data();
+    const amountMinor = Number(reg.initialAmountMinor) || 0;
+    if (!payment || payment.verified !== true || payment.status !== "paid") return skip("no verified payment record");
+    if (payment.registrationId !== registrationId) return skip("payment belongs to another item");
+    if (payment.needsReview) return skip("payment is flagged for review");
+    if (payment.amountMinor !== amountMinor) return skip("payment amount differs from the registration");
+    if (!usedSnap.empty) return skip("payment already applied to an account");
+    if (!lockSnap.exists) return skip("student is not in a batch for this course yet");
+    const account = mapAccount(accountSnap);
+    if (!account || account.status !== "active") return skip("no active batch billing account");
+    if (account.advance.status !== "awaiting") return skip(`first-class payment is already ${account.advance.status}`);
+    if (account.advance.amountMinor !== amountMinor) return skip("first-class amount on the account differs from the payment — review");
+    const batch = mapBatch(await tx.get(col("batches").doc(String(lockSnap.get("batchId")))));
+    if (!batch) return skip("batch not found");
+    const result = { registrationId, studentId, accountId, batchId: batch.id, paymentId, amountMinor };
+    if (!apply) return { outcome: "would_apply", ...result };
+
+    const prepaid: Prepaid = { status: "verified", amountMinor, appliedMinor: 0, paymentId };
+    tx.update(accountRef, { advance: prepaid, history: FieldValue.arrayUnion(historyEntry(actor, "First-class payment received with the website registration (verified)")) });
+    writeRegistrationPlacement(tx, actor, { accountId, studentId, courseId, batch, registrationRef, paymentRef, prepaid });
+    return { outcome: "applied", ...result };
+  });
+}
+
+/** After a verified registration payment or account link: never throws (logged; the reconciliation script catches leftovers). */
+export async function syncRegistrationAfterPayment(registrationId: string): Promise<void> {
+  try {
+    await syncPaidRegistrationToBatchAccount(registrationId);
+  } catch (error) {
+    console.error("[payments] registration sync skipped:", registrationId, (error as Error)?.message);
+  }
 }
 
 /** Removes a learner from a batch. Attendance and billing history are kept. */

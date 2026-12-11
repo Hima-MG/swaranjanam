@@ -195,7 +195,7 @@ export async function addBatchMember(batchId: unknown, studentIdInput: unknown):
       action: "batch.addMember",
       targetType: "batch",
       targetId: batchId,
-      summary: `Added ${student.label} to "${result.batchName}"${result.created ? " — billing account opened (₹400 first-class payment awaiting)" : ""}`,
+      summary: `Added ${student.label} to "${result.batchName}"${result.created ? ` — billing account opened (${result.firstClassPrepaid ? "first-class payment already received with the website registration" : "first-class payment awaiting"})` : ""}`,
     });
     await notifyBatchAssigned({ studentId: student.uid, batchId });
     updateTag(BATCHES_TAG);

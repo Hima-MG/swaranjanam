@@ -22,6 +22,7 @@ import { applyVerifiedPayment, evaluateSuspension, readPaymentTarget, type Payme
 import { col, db, mapEnrollment } from "@/lib/lms/server/db";
 import { mapPayment } from "@/lib/lms/server/payments";
 import { provisionRegistrationAccount } from "@/lib/lms/server/guest-enrolment";
+import { syncRegistrationAfterPayment } from "@/lib/lms/server/batches";
 import { autoAssignBatchAfterPayment } from "@/lib/lms/server/registrations";
 import {
   DEFAULT_CURRENCY,
@@ -320,6 +321,7 @@ export async function recordPayment(input: RecordPaymentInput): Promise<ActionRe
         console.error("[recordPayment] account provisioning will be retried:", (error as Error)?.message);
       }
       await autoAssignBatchAfterPayment(registrationId);
+      await syncRegistrationAfterPayment(registrationId);
     }
     await writeAudit(user, {
       action: "payment.create",
