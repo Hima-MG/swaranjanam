@@ -46,7 +46,7 @@ describe("service worker caching rules", () => {
   test("leaves non-GET, cross-origin and API requests to the network", () => {
     assert.match(sw, /request\.method !== "GET"\) return/);
     assert.match(sw, /url\.origin !== self\.location\.origin\) return/);
-    assert.match(sw, /url\.pathname\.startsWith\("\/api\/"\)\) return/);
+    assert.match(sw, /url\.pathname\.startsWith\("\/api\/"\) \|\| url\.pathname\.startsWith\("\/__\/"\)\) return/);
   });
   test("never stores page HTML or RSC payloads", () => {
     assert.match(sw, /headers\.get\("RSC"\)/);

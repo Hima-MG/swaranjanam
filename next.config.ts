@@ -29,6 +29,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async rewrites() {
+    // Firebase's sign-in helper pages served from this site, so Google sign-in
+    // can redirect within the site (used by the installed iPhone app, where a
+    // popup cannot work and Safari blocks storage on firebaseapp.com).
+    const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+    if (!authDomain) return [];
+    return [
+      { source: "/__/auth/:path*", destination: `https://${authDomain}/__/auth/:path*` },
+    ];
+  },
   async redirects() {
     // The teacher area used to live at /admin.
     return [

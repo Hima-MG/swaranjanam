@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { Spinner } from "@/components/ui/loading-state";
 import { Button } from "@/components/ui/button";
-import { prepareGoogleSignIn } from "@/lib/auth/client";
+import { hasPendingGoogleRedirect, prepareGoogleSignIn } from "@/lib/auth/client";
 
 function GoogleMark() {
   return (
@@ -28,7 +28,13 @@ export function GoogleSignInButton({
 }) {
   // Start Firebase before the tap so the Google window opens straight from it
   // (mobile browsers and Safari block windows opened after a delay).
-  useEffect(() => prepareGoogleSignIn(), []);
+  // Coming back from Google in the installed iPhone app: finish signing in.
+  useEffect(() => {
+    if (hasPendingGoogleRedirect()) queueMicrotask(onClick);
+    else prepareGoogleSignIn();
+    // Mount only: the first render's handler is the one to resume with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <Button
       type="button"
