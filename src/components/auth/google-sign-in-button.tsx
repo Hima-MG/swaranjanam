@@ -1,7 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
+
 import { Spinner } from "@/components/ui/loading-state";
 import { Button } from "@/components/ui/button";
+import { prepareGoogleSignIn } from "@/lib/auth/client";
 
 function GoogleMark() {
   return (
@@ -23,6 +26,9 @@ export function GoogleSignInButton({
   pending: boolean;
   disabled?: boolean;
 }) {
+  // Start Firebase before the tap so the Google window opens straight from it
+  // (mobile browsers and Safari block windows opened after a delay).
+  useEffect(() => prepareGoogleSignIn(), []);
   return (
     <Button
       type="button"

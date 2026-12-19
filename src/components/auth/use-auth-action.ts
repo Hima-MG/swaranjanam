@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 
-import { authErrorMessage, isUserCancellation } from "@/lib/auth/errors";
+import { authErrorMessage, isSupersededRequest } from "@/lib/auth/errors";
+import { AuthStageError } from "@/lib/auth/stages";
 
 /**
  * Runs a sign-in flow that resolves to a redirect URL, tracking pending and
  * error state. On success it does a full page navigation so every server
  * component (navbar included) re-renders with the new session cookie.
+ * Every failure, including a stage timeout, resets the loading state.
  */
 export function useAuthAction() {
   const [pending, setPending] = useState(false);
@@ -19,12 +21,18 @@ export function useAuthAction() {
     try {
       const redirectTo = await action();
       window.location.assign(redirectTo);
-      // Stay pending while the browser navigates away.
+      // Stay pending while the browser navigates away, but never forever.
+      setTimeout(() => setPending(false), 15_000);
     } catch (err) {
-      // Safe diagnostics: the Firebase error code only (never tokens or input).
-      const code = err && typeof err === "object" && "code" in err ? String(err.code) : (err as Error)?.name;
+      // Safe diagnostics: the stage and Firebase error code only (never tokens or input).
+      const code =
+        err instanceof AuthStageError
+          ? err.message
+          : err && typeof err === "object" && "code" in err
+            ? String(err.code)
+            : (err as Error)?.name;
       console.warn("[auth] sign-in failed:", code ?? "unknown");
-      if (!isUserCancellation(err)) setError(authErrorMessage(err));
+      if (!isSupersededRequest(err)) setError(authErrorMessage(err));
       setPending(false);
     }
   }

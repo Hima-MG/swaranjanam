@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 
 import { sanitizeNextPath } from "@/lib/auth/constants";
+import { AuthStageError, authStage, withTimeout } from "@/lib/auth/stages";
 import { getClientAuth } from "@/lib/firebase/client";
 
 // Browser-side auth flows. Each sign-in exchanges the Firebase ID token for a
@@ -55,7 +56,11 @@ async function readError(response: Response): Promise<string> {
 async function establishSession(user: User, profile?: { displayName?: string; phone?: string }) {
   const auth = await getClientAuth();
   try {
-    const idToken = await user.getIdToken();
+    const idToken = await withTimeout(user.getIdToken(), 15_000, "id-token");
+    authStage("id-token", "ok");
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25_000);
     let response: Response;
     try {
       response = await fetch("/api/auth/session", {
@@ -63,16 +68,21 @@ async function establishSession(user: User, profile?: { displayName?: string; ph
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({ idToken, profile, next: nextFromUrl() }),
+        signal: controller.signal,
       });
     } catch {
-      throw new Error("Network error. Check your connection and try again.");
+      throw new AuthStageError("session", controller.signal.aborted ? "timeout" : "network");
+    } finally {
+      clearTimeout(timer);
     }
+    authStage("session", response.ok ? "ok" : "refused", { status: response.status });
     if (!response.ok) throw new Error(await readError(response));
     const { redirectTo } = (await response.json()) as { redirectTo: string };
     return redirectTo;
   } finally {
     // The HttpOnly cookie is now the only credential; drop the client copy.
-    await signOut(auth).catch(() => undefined);
+    // Not awaited: an in-memory sign-out must never hold up the redirect.
+    void signOut(auth).catch(() => undefined);
   }
 }
 
@@ -90,11 +100,30 @@ export async function registerWithEmail(input: RegisterInput) {
   return establishSession(user, { displayName, phone: input.phone?.trim() });
 }
 
+/**
+ * True inside the app installed to an iPhone/iPad home screen. There Firebase
+ * opens Google in a separate Safari view it cannot track, so a popup sign-in
+ * would never finish: it is refused up front with a clear message instead.
+ */
+function isIOSInstalledApp() {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+/** Starts Firebase Auth early so Google's popup can open straight from the tap. */
+export function prepareGoogleSignIn() {
+  void getClientAuth().catch(() => undefined);
+}
+
 export async function loginWithGoogle() {
-  const auth = await getClientAuth();
+  if (isIOSInstalledApp()) throw new AuthStageError("popup", "ios-installed-app");
+  const auth = await withTimeout(getClientAuth(), 20_000, "init");
+  authStage("init", "ok");
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  const { user } = await signInWithPopup(auth, provider);
+  authStage("popup", "opening");
+  // Generous: the student may be typing a password or approving 2-step verification.
+  const { user } = await withTimeout(signInWithPopup(auth, provider), 180_000, "popup");
+  authStage("popup", "ok");
   return establishSession(user);
 }
 
