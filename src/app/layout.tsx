@@ -1,6 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, DM_Sans, Noto_Sans_Malayalam } from "next/font/google";
 
+import { ConnectivityBanner } from "@/components/pwa/connectivity-banner";
+import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
@@ -44,6 +46,24 @@ export const metadata: Metadata = {
     title: siteConfig.name,
     description: siteConfig.description,
   },
+  // Installable app (see app/manifest.ts and docs/pwa.md).
+  applicationName: siteConfig.name,
+  appleWebApp: { capable: true, title: siteConfig.name, statusBarStyle: "default" },
+  // Older iOS reads only the Apple-prefixed tag to open the home-screen app full screen.
+  other: { "apple-mobile-web-app-capable": "yes" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#7a1f2b",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -66,7 +86,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             style={{ display: "none", visibility: "hidden" }}
           />
         </noscript>
+        <ConnectivityBanner />
         {children}
+        <ServiceWorkerRegistrar />
       </body>
     </html>
   );

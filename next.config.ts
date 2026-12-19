@@ -16,6 +16,19 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async headers() {
+    // The service worker must always be fetched fresh so updates reach installed apps.
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     // The teacher area used to live at /admin.
     return [
