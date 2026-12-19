@@ -5,7 +5,7 @@
 export type AuthStage = "init" | "popup" | "id-token" | "session";
 
 /** A sign-in failure tied to the stage it happened in. */
-export type AuthStageReason = "timeout" | "network" | "ios-installed-app";
+export type AuthStageReason = "timeout" | "network" | "redirect-incomplete";
 
 export class AuthStageError extends Error {
   readonly stage: AuthStage;

@@ -24,7 +24,7 @@ test("every stage failure has a specific message, never the generic one", () => 
   for (const [stage, reason] of [
     ["init", "timeout"],
     ["popup", "timeout"],
-    ["popup", "ios-installed-app"],
+    ["popup", "redirect-incomplete"],
     ["id-token", "timeout"],
     ["session", "timeout"],
     ["session", "network"],

@@ -62,7 +62,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return; // Server Actions, uploads, payments: network only.
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // Firebase, Cloudinary, Razorpay, YouTube: untouched.
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/__/")) return; // API and Firebase sign-in pages: untouched.
 
   // Page loads: always from the network (pages carry private data). Offline page on failure.
   if (request.mode === "navigate") {

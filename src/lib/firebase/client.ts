@@ -19,6 +19,11 @@ export function isFirebaseClientConfigured(): boolean {
 
 let authPromise: Promise<Auth> | null = null;
 
+/** True inside the app installed to an iPhone/iPad home screen. */
+export function isIOSInstalledApp(): boolean {
+  return typeof navigator !== "undefined" && (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 /**
  * Lazily initialises Firebase Auth in the browser. Called only from event
  * handlers, so prerendering never touches Firebase.
@@ -33,10 +38,13 @@ export function getClientAuth(): Promise<Auth> {
   }
   authPromise ??= (async () => {
     // The default app only: the notification centre runs its own named app.
-    const app: FirebaseApp = getApps().find((a) => a.name === "[DEFAULT]") ?? initializeApp(firebaseConfig);
-    const auth = getAuth(app);
     // Local testing only (npm run dev:emulator): never set in production.
     const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST;
+    // In the installed iPhone app Google sign-in redirects through this site's
+    // own /__/auth pages (proxied to Firebase), keeping its storage first-party.
+    const config = isIOSInstalledApp() && !emulatorHost ? { ...firebaseConfig, authDomain: window.location.host } : firebaseConfig;
+    const app: FirebaseApp = getApps().find((a) => a.name === "[DEFAULT]") ?? initializeApp(config);
+    const auth = getAuth(app);
     if (emulatorHost) {
       const { connectAuthEmulator } = await import("firebase/auth");
       connectAuthEmulator(auth, `http://${emulatorHost}`, { disableWarnings: true });

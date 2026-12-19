@@ -1,17 +1,20 @@
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
+  type Auth,
   type User,
 } from "firebase/auth";
 
 import { sanitizeNextPath } from "@/lib/auth/constants";
 import { AuthStageError, authStage, withTimeout } from "@/lib/auth/stages";
-import { getClientAuth } from "@/lib/firebase/client";
+import { getClientAuth, isIOSInstalledApp } from "@/lib/firebase/client";
 
 // Browser-side auth flows. Each sign-in exchanges the Firebase ID token for a
 // server session cookie, then signs the client SDK out again.
@@ -100,26 +103,69 @@ export async function registerWithEmail(input: RegisterInput) {
   return establishSession(user, { displayName, phone: input.phone?.trim() });
 }
 
-/**
- * True inside the app installed to an iPhone/iPad home screen. There Firebase
- * opens Google in a separate Safari view it cannot track, so a popup sign-in
- * would never finish: it is refused up front with a clear message instead.
- */
-function isIOSInstalledApp() {
-  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
-
 /** Starts Firebase Auth early so Google's popup can open straight from the tap. */
 export function prepareGoogleSignIn() {
   void getClientAuth().catch(() => undefined);
 }
 
-export async function loginWithGoogle() {
-  if (isIOSInstalledApp()) throw new AuthStageError("popup", "ios-installed-app");
+const REDIRECT_FLAG = "swaraanjanam:google-redirect";
+
+/** True when the page has just come back from a Google redirect sign-in. */
+export function hasPendingGoogleRedirect(): boolean {
+  try {
+    return sessionStorage.getItem(REDIRECT_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Starts the Google redirect (installed iPhone app). Resolves only if the page fails to leave. */
+async function startGoogleRedirect(auth: Auth, provider: GoogleAuthProvider): Promise<never> {
+  sessionStorage.setItem(REDIRECT_FLAG, "1");
+  authStage("popup", "redirecting");
+  try {
+    await withTimeout(signInWithRedirect(auth, provider), 20_000, "popup");
+  } finally {
+    sessionStorage.removeItem(REDIRECT_FLAG);
+  }
+  throw new AuthStageError("popup", "timeout");
+}
+
+/** Finishes a Google redirect sign-in after the page comes back. */
+async function finishGoogleRedirect() {
+  const auth = await withTimeout(getClientAuth(), 20_000, "init");
+  const result = await withTimeout(getRedirectResult(auth), 30_000, "popup");
+  authStage("popup", result ? "ok" : "no-result", { via: "redirect" });
+  if (!result) throw new AuthStageError("popup", "redirect-incomplete");
+  return establishSession(result.user);
+}
+
+let redirectCompletion: Promise<string> | null = null;
+
+/**
+ * Google sign-in. A popup everywhere except the installed iPhone app, where a
+ * popup opens in a Safari view Firebase cannot track: there the page goes to
+ * Google and comes back, and the call made on return finishes the sign-in
+ * (once, however many times it is called).
+ */
+export function loginWithGoogle(): Promise<string> {
+  if (redirectCompletion) return redirectCompletion;
+  if (hasPendingGoogleRedirect()) {
+    sessionStorage.removeItem(REDIRECT_FLAG);
+    redirectCompletion = finishGoogleRedirect().finally(() => {
+      redirectCompletion = null;
+    });
+    return redirectCompletion;
+  }
+  return startGoogleSignIn();
+}
+
+async function startGoogleSignIn() {
   const auth = await withTimeout(getClientAuth(), 20_000, "init");
   authStage("init", "ok");
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
+  if (isIOSInstalledApp()) return startGoogleRedirect(auth, provider);
   authStage("popup", "opening");
   // Generous: the student may be typing a password or approving 2-step verification.
   const { user } = await withTimeout(signInWithPopup(auth, provider), 180_000, "popup");

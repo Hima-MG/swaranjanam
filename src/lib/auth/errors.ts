@@ -19,8 +19,7 @@ const messages: Record<string, string> = {
   "auth/web-storage-unsupported": "Your browser is blocking the storage Google sign-in needs. Allow cookies for this site, or sign in with email and password.",
   "auth/init-timeout": "Google sign-in could not start. Check your connection, turn off content blockers for this site and try again.",
   "auth/popup-timeout": "Google sign-in took too long. Close the Google window and try again.",
-  "auth/popup-ios-installed-app":
-    "Google sign-in isn't available inside the installed iPhone app yet. Sign in with your email and password, or open swaraanjanam.in in Safari to continue with Google.",
+  "auth/popup-redirect-incomplete": "Google sign-in didn't finish. Please try again.",
   "auth/id-token-timeout": "Google signed you in, but we couldn't confirm it in time. Please try again.",
   "auth/session-timeout": "Our server took too long to respond. Please try again.",
   "auth/session-network": "Network error. Check your connection and try again.",
