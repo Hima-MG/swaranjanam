@@ -1,4 +1,4 @@
-import { ArrowLeft, PlayCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Circle, Mic, PlayCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { LmsThumbnail } from "@/components/lms/lms-thumbnail";
 import { ProgressBar } from "@/components/lms/progress-bar";
 import { CourseOutlineNav } from "@/components/lms/student/course-outline-nav";
+import { MyLearning } from "@/components/lms/student/my-learning";
 import { RecordingList } from "@/components/lms/student/recording-list";
 import { ReviewForm } from "@/components/lms/student/review-form";
 import { getOwnReview } from "@/lib/lms/server/feedback";
@@ -74,27 +75,55 @@ async function StudentCourse({ params }: { params: Params }) {
             </div>
             <ProgressBar percent={progress.percent} label="Course progress" />
           </div>
-          {nextLessonId && (
-            <Button asChild className="self-start">
-              <Link href={`/dashboard/courses/${course.id}/lessons/${nextLessonId}`}>
-                <PlayCircle data-icon="inline-start" />
-                {progress.completedLessons === 0 ? "Start learning" : "Continue learning"}
+          <div className="flex flex-wrap gap-2">
+            {nextLessonId && (
+              <Button asChild>
+                <Link href={`/dashboard/courses/${course.id}/lessons/${nextLessonId}`}>
+                  <PlayCircle data-icon="inline-start" />
+                  {progress.completedLessons === 0 ? "Start learning" : "Continue learning"}
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link href={`/dashboard/submissions?course=${course.id}#new`}>
+                <Mic data-icon="inline-start" />
+                Submit your recording
               </Link>
             </Button>
-          )}
+          </div>
         </div>
       </div>
 
       <section aria-labelledby="lessons" className="flex flex-col gap-4">
-        <h2 id="lessons" className="type-h3">
-          Lessons
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="lessons" className="type-h3">
+            Lessons
+          </h2>
+          {progress.totalLessons > 0 && (
+            <p className="flex flex-wrap gap-3 text-sm">
+              <span className="inline-flex items-center gap-1 text-brown">
+                <CheckCircle2 className="size-4 text-gold" aria-hidden="true" />
+                {progress.completedLessons} completed
+              </span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <Circle className="size-4" aria-hidden="true" />
+                {progress.totalLessons - progress.completedLessons} pending
+              </span>
+            </p>
+          )}
+        </div>
         {outline.length === 0 ? (
           <p className="text-muted-foreground">Your teacher has not added lessons yet.</p>
         ) : (
           <CourseOutlineNav courseId={course.id} outline={outline} />
         )}
       </section>
+
+      {!programme && (
+        <Suspense fallback={<LoadingState label="Loading learning materials…" />}>
+          <MyLearning user={user} courseId={course.id} />
+        </Suspense>
+      )}
 
       {programme && (
         <section aria-labelledby="programme" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6 shadow-soft">
