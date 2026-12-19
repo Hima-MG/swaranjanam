@@ -73,33 +73,85 @@ export const UPLOAD_RULES: Record<UploadKind, UploadRule> = {
   },
   audio: {
     resourceType: "video",
-    formats: ["mp3", "m4a", "aac", "wav", "ogg"],
-    accept: ["audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg"],
+    // Cloudinary reports the detected container, not the file's extension:
+    // M4A and AAC-in-MP4 files come back as "mp4", some MP3s as "mpga"/"mpeg".
+    formats: ["mp3", "mpga", "mpeg", "m4a", "mp4", "aac", "wav", "ogg", "oga"],
+    accept: [
+      ".mp3",
+      ".m4a",
+      ".aac",
+      ".wav",
+      ".ogg",
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/mp4",
+      "audio/x-m4a",
+      "audio/aac",
+      "audio/wav",
+      "audio/x-wav",
+      "audio/ogg",
+    ],
     maxBytes: 50 * MB,
     label: "MP3, M4A, AAC, WAV or OGG audio, up to 50 MB",
   },
   video: {
     resourceType: "video",
     formats: ["mp4", "mov", "webm", "m4v"],
-    accept: ["video/mp4", "video/quicktime", "video/webm", "video/x-m4v"],
+    accept: [".mp4", ".mov", ".webm", ".m4v", "video/mp4", "video/quicktime", "video/webm", "video/x-m4v"],
     maxBytes: 100 * MB,
     label: "MP4, MOV or WebM video, up to 100 MB",
   },
 };
+
+/**
+ * What the browser checks a picked file against: its extension, and its MIME
+ * type when the browser reports one. Browsers often report an empty type, a
+ * generic one, or a variant (Windows: "audio/x-m4a"; Chrome: "video/mp4" for
+ * .m4a), so a known extension with a same-family MIME type is accepted.
+ */
+const FILE_CHECKS: Record<UploadKind, { extensions: string[]; mimeTypes: string[]; families: string[] }> = {
+  image: { extensions: ["jpg", "jpeg", "png", "webp"], mimeTypes: ["image/jpeg", "image/png", "image/webp"], families: ["image/"] },
+  pdf: { extensions: ["pdf"], mimeTypes: ["application/pdf", "application/x-pdf"], families: [] },
+  document: { extensions: UPLOAD_RULES.document.formats, mimeTypes: [], families: ["application/", "text/"] },
+  audio: {
+    extensions: ["mp3", "m4a", "aac", "wav", "ogg"],
+    mimeTypes: ["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg"],
+    families: ["audio/", "video/mp4", "application/ogg"],
+  },
+  video: {
+    extensions: ["mp4", "mov", "webm", "m4v"],
+    mimeTypes: ["video/mp4", "video/quicktime", "video/webm", "video/x-m4v"],
+    families: ["video/"],
+  },
+};
+
+const GENERIC_MIME = new Set(["", "application/octet-stream", "binary/octet-stream"]);
 
 export function fileExtension(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
   return dot === -1 ? "" : fileName.slice(dot + 1).toLowerCase();
 }
 
+/** True when the file's extension and reported MIME type both fit `kind`. */
+export function isAcceptedFileType(kind: UploadKind, file: { name: string; type?: string }): boolean {
+  const check = FILE_CHECKS[kind];
+  const ext = fileExtension(file.name);
+  const mime = (file.type ?? "").toLowerCase().split(";")[0].trim();
+  const mimeKnown = check.mimeTypes.includes(mime);
+  const mimeFits = mimeKnown || GENERIC_MIME.has(mime) || check.families.some((f) => mime.startsWith(f));
+  if (check.extensions.includes(ext)) return mimeFits;
+  // No usable extension: fall back to an exact, known MIME type.
+  return (ext === "" || ext.length > 5) && mimeKnown;
+}
+
 /** Browser-side pre-check. Returns an error message, or null when the file looks acceptable. */
-export function checkFileForUpload(kind: UploadKind, file: { name: string; size: number }): string | null {
+export function checkFileForUpload(kind: UploadKind, file: { name: string; size: number; type?: string }): string | null {
   const rule = UPLOAD_RULES[kind];
   if (file.size === 0) return "That file is empty.";
   if (file.size > rule.maxBytes) {
     return `That file is ${formatBytes(file.size)}. The limit is ${formatBytes(rule.maxBytes)}.`;
   }
-  if (!rule.formats.includes(fileExtension(file.name))) {
+  if (!isAcceptedFileType(kind, file)) {
     return `Unsupported file type. Please choose a ${rule.label}.`;
   }
   return null;
