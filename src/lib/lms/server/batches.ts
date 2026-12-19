@@ -684,6 +684,7 @@ export async function getOwnBatches(user: SessionUser) {
     return {
       id: b.id,
       name: b.name,
+      courseId: b.courseId,
       courseTitle: b.courseTitle,
       teacherName: b.teacherName,
       schedule: b.schedule,

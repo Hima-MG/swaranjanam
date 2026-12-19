@@ -30,6 +30,17 @@ function parseKind(value: unknown): "audio" | "video" {
   return value;
 }
 
+/** The student's ACTIVE batch for this course, if any, so the submission is filed against it. */
+async function activeBatchFor(studentId: string, courseId: string): Promise<string | null> {
+  const members = await col("batchMembers").where("studentId", "==", studentId).get();
+  const batchIds = members.docs
+    .filter((d) => d.get("status") === "active")
+    .map((d) => d.get("batchId")).filter((id): id is string => typeof id === "string");
+  if (batchIds.length === 0) return null;
+  const batches = await db().getAll(...batchIds.map((id) => col("batches").doc(id)));
+  return batches.find((b) => b.exists && b.get("courseId") === courseId)?.id ?? null;
+}
+
 async function lessonInCourse(courseId: string, lessonId: unknown): Promise<{ lessonId: string | null; moduleId: string | null }> {
   if (lessonId === null || lessonId === undefined || lessonId === "") return { lessonId: null, moduleId: null };
   if (!isValidId(lessonId)) throw new AccessError("That lesson could not be found.");
@@ -88,12 +99,13 @@ export async function submitPractice(courseId: string, lessonIdInput: unknown, i
       }
     }
 
-    const asset = await verifySubmissionAsset(user.uid, kind, input.receipt);
+    const [asset, batchId] = await Promise.all([verifySubmissionAsset(user.uid, kind, input.receipt), activeBatchFor(user.uid, course.id)]);
     try {
       const ref = col("submissions").doc();
       await ref.create({
         studentId: user.uid,
         courseId: course.id,
+        batchId,
         moduleId,
         lessonId,
         title,

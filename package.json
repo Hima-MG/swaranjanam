@@ -19,6 +19,7 @@
     "test:emulator": "firebase emulators:exec --only firestore,auth --project demo-swaranjanam \"node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --experimental-transform-types --test-concurrency=1 --import ./tests/support/register.mjs --test tests/emulator/class-billing.emulator.test.mjs tests/emulator/notifications.emulator.test.mjs tests/emulator/notifications-audit.emulator.test.mjs tests/emulator/batch-capacity.emulator.test.mjs tests/emulator/batch-materials.emulator.test.mjs tests/emulator/payment-sync.emulator.test.mjs\""
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "firebase": "^13.0.0",

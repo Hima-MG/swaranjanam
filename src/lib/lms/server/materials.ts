@@ -117,6 +117,7 @@ export async function listBatchMaterials(user: SessionUser, batchId: string): Pr
 export interface StudentBatchLearning {
   batchId: string;
   batchName: string;
+  courseId: string;
   courseTitle: string;
   teacherName: string;
   /** Set when access is paused (billing suspended); materials are then empty. */
@@ -133,7 +134,7 @@ export async function getOwnLearning(user: SessionUser): Promise<StudentBatchLea
   const batches = (await db().getAll(...active.map((m) => col("batches").doc(m.batchId)))).map(mapBatch).filter((b): b is BatchRecord => b !== null);
   return Promise.all(
     batches.map(async (b) => {
-      const base = { batchId: b.id, batchName: b.name, courseTitle: b.courseTitle, teacherName: b.teacherName };
+      const base = { batchId: b.id, batchName: b.name, courseId: b.courseId, courseTitle: b.courseTitle, teacherName: b.teacherName };
       if (await isBillingSuspended(user.uid, b.courseId)) {
         return { ...base, blockedReason: "Learning materials are paused until your overdue fee is paid.", materials: [] };
       }

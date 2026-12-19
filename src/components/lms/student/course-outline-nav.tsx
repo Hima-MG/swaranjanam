@@ -56,6 +56,11 @@ export function CourseOutlineNav({
                         {lesson.title}
                         <span className="sr-only">{lesson.completed ? " (completed)" : ""}</span>
                       </span>
+                      {!compact && (
+                        <span aria-hidden="true" className={cn("shrink-0 text-xs", lesson.completed ? "font-semibold text-gold" : "text-muted-foreground")}>
+                          {lesson.completed ? "Completed" : "Pending"}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );
