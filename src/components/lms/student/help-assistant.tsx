@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, CalendarClock, CircleHelp, CreditCard, Mic, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarClock, CreditCard, MessagesSquare, Mic, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -83,9 +83,9 @@ function topicForPath(pathname: string): Topic | null {
 const whatsappLink = (base: string, message: string) => `${base}?text=${encodeURIComponent(message)}`;
 
 /**
- * Bottom-right support on every student page: a labelled WhatsApp button that
- * opens a chat with the academy (message prefilled for the current page), and
- * a guide button for quick answers. Uses the academy's configured WhatsApp URL.
+ * One floating support launcher on every student page. It opens the guided
+ * help panel; "Chat on WhatsApp" inside it opens the academy's configured
+ * WhatsApp chat, prefilled for the current topic or page.
  */
 export function HelpAssistant({ whatsappUrl }: { whatsappUrl: string }) {
   const pathname = usePathname();
@@ -103,50 +103,44 @@ export function HelpAssistant({ whatsappUrl }: { whatsappUrl: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const quickChat = whatsappLink(whatsappUrl, pageTopic?.message ?? "Hello Swaraanjanam, I need some help with my learning.");
-  const panelChat = whatsappLink(whatsappUrl, (topic ?? pageTopic)?.message ?? "Hello Swaraanjanam, I need some help.");
+  // Prefilled for the topic being read, else for the page the student is on.
+  const chatUrl = whatsappLink(whatsappUrl, (topic ?? pageTopic)?.message ?? "Hello Swaraanjanam, I need some help with my learning.");
 
   return (
-    <div className="pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
+    <div className="pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
       {open && (
         <div
           ref={panelRef}
+          id="student-help-panel"
           tabIndex={-1}
           role="dialog"
           aria-label="Help"
-          className="pointer-events-auto flex max-h-[70vh] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+          className="pointer-events-auto flex max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gold/30 bg-card shadow-[0_18px_40px_-12px_rgba(74,18,28,0.35)] outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
         >
           <div className="flex items-center justify-between gap-2 bg-maroon px-4 py-3 text-cream">
             <div className="flex items-center gap-2">
               {topic && (
-                <button type="button" onClick={() => setTopicId(null)} className="rounded p-1 hover:bg-white/10" aria-label="Back to help topics">
+                <button type="button" onClick={() => setTopicId(null)} className="rounded p-1 transition-colors hover:bg-cream/10" aria-label="Back to help topics">
                   <ArrowLeft className="size-4" aria-hidden="true" />
                 </button>
               )}
-              <p className="font-semibold">{topic ? topic.label : "How can we help?"}</p>
+              <p className="font-heading text-lg font-semibold">{topic ? topic.label : "How can we help?"}</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} className="rounded p-1 hover:bg-white/10" aria-label="Close help">
+            <button type="button" onClick={() => setOpen(false)} className="rounded p-1 transition-colors hover:bg-cream/10" aria-label="Close help">
               <X className="size-4" aria-hidden="true" />
             </button>
           </div>
           <div className="flex flex-col gap-3 overflow-y-auto p-4">
-            <Button asChild size="lg" className="bg-[#1f8f4e] text-white hover:bg-[#187a42]">
-              <a href={panelChat} target="_blank" rel="noopener noreferrer">
-                <WhatsAppIcon className="size-5" />
-                Chat with us on WhatsApp
-                <span className="sr-only"> (opens WhatsApp)</span>
-              </a>
-            </Button>
             {!topic ? (
               <>
-                <p className="text-sm text-muted-foreground">Or choose a topic for a quick answer:</p>
+                <p className="text-sm text-muted-foreground">Choose a topic for a quick answer.</p>
                 <ul className="grid grid-cols-2 gap-2">
                   {TOPICS.map((t) => (
                     <li key={t.id}>
                       <button
                         type="button"
                         onClick={() => setTopicId(t.id)}
-                        className="flex h-full w-full flex-col items-start gap-2 rounded-xl border border-border bg-ivory p-3 text-left text-sm font-medium text-brown transition-colors hover:border-gold hover:bg-gold-soft/40"
+                        className="flex h-full w-full flex-col items-start gap-2 rounded-xl border border-border bg-ivory p-3 text-left text-sm font-medium text-brown transition-colors hover:border-gold/60 hover:bg-gold-soft/40 active:bg-gold-soft/60"
                       >
                         <t.icon className="size-4 text-maroon" aria-hidden="true" />
                         {t.label}
@@ -165,39 +159,44 @@ export function HelpAssistant({ whatsappUrl }: { whatsappUrl: string }) {
                   ))}
                 </ul>
                 {topic.link && (
-                  <Button asChild variant="outline" size="sm" className="self-start" onClick={() => setOpen(false)}>
+                  <Button asChild size="sm" className="self-start" onClick={() => setOpen(false)}>
                     <Link href={topic.link.href}>{topic.link.label}</Link>
                   </Button>
                 )}
               </>
             )}
+            <div className="mt-1 flex flex-col gap-2 border-t border-border pt-3">
+              <p className="text-xs text-muted-foreground">Still need help? Message the academy.</p>
+              <Button asChild variant="outline" className="border-maroon/30 text-maroon hover:bg-maroon-soft">
+                <a href={chatUrl} target="_blank" rel="noopener noreferrer">
+                  <WhatsAppIcon className="size-4 text-gold" />
+                  Chat on WhatsApp
+                  <span className="sr-only"> (opens WhatsApp)</span>
+                </a>
+              </Button>
+            </div>
           </div>
         </div>
       )}
-      <div className="pointer-events-auto flex items-center gap-2">
+      <div className="group pointer-events-auto relative">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          aria-label={open ? "Close help guide" : "Open help guide"}
-          className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-maroon shadow-lg transition-transform outline-none hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95"
+          aria-controls={open ? "student-help-panel" : undefined}
+          aria-label={open ? "Close help" : "Need help?"}
+          className="flex size-14 items-center justify-center rounded-full bg-maroon text-cream shadow-[0_10px_24px_-8px_rgba(74,18,28,0.55)] ring-2 ring-cream transition-[transform,box-shadow,background-color] duration-200 outline-none hover:-translate-y-0.5 hover:bg-maroon-deep hover:shadow-[0_14px_28px_-8px_rgba(74,18,28,0.6)] focus-visible:ring-3 focus-visible:ring-gold/70 active:translate-y-0 active:scale-95"
         >
-          {open ? <X className="size-5" aria-hidden="true" /> : <CircleHelp className="size-5" aria-hidden="true" />}
+          {open ? <X className="size-6" aria-hidden="true" /> : <MessagesSquare className="size-6 text-gold" strokeWidth={1.75} aria-hidden="true" />}
         </button>
-        <a
-          href={quickChat}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Need help? Chat with us on WhatsApp (opens WhatsApp)"
-          className="group relative flex items-center gap-2 rounded-full bg-[#1f8f4e] py-2.5 pr-4 pl-3 text-sm font-semibold text-white shadow-lg ring-2 ring-white/80 transition-all outline-none hover:-translate-y-0.5 hover:bg-[#187a42] hover:shadow-xl focus-visible:ring-4 focus-visible:ring-[#1f8f4e]/40 active:translate-y-0 active:scale-[0.98]"
-        >
-          <span className="relative flex size-6 shrink-0 items-center justify-center">
-            {/* Subtle attention pulse around the icon, three times after load; off for reduced motion. */}
-            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white/50 motion-safe:animate-[ping_2s_cubic-bezier(0,0,0.2,1)_3]" />
-            <WhatsAppIcon className="relative size-6" />
+        {!open && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 right-full mr-3 -translate-y-1/2 rounded-lg bg-brown px-2.5 py-1 text-xs font-medium whitespace-nowrap text-cream opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+          >
+            Need Help?
           </span>
-          <span className="whitespace-nowrap">Need Help? Chat with Us</span>
-        </a>
+        )}
       </div>
     </div>
   );
