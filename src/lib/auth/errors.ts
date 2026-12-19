@@ -13,8 +13,17 @@ const messages: Record<string, string> = {
   "auth/too-many-requests": "Too many attempts. Please wait a few minutes and try again.",
   "auth/network-request-failed": "Network error. Check your connection and try again.",
   "auth/popup-blocked": "The sign-in popup was blocked. Please allow popups for this site and try again.",
-  "auth/popup-closed-by-user": "The Google sign-in window was closed before finishing.",
-  "auth/cancelled-popup-request": "The Google sign-in window was closed before finishing.",
+  "auth/popup-closed-by-user": "The Google sign-in window was closed before finishing. Please try again.",
+  "auth/cancelled-popup-request": "The Google sign-in window was closed before finishing. Please try again.",
+  "auth/user-cancelled": "Google sign-in was cancelled. Please try again.",
+  "auth/web-storage-unsupported": "Your browser is blocking the storage Google sign-in needs. Allow cookies for this site, or sign in with email and password.",
+  "auth/init-timeout": "Google sign-in could not start. Check your connection, turn off content blockers for this site and try again.",
+  "auth/popup-timeout": "Google sign-in took too long. Close the Google window and try again.",
+  "auth/popup-ios-installed-app":
+    "Google sign-in isn't available inside the installed iPhone app yet. Sign in with your email and password, or open swaraanjanam.in in Safari to continue with Google.",
+  "auth/id-token-timeout": "Google signed you in, but we couldn't confirm it in time. Please try again.",
+  "auth/session-timeout": "Our server took too long to respond. Please try again.",
+  "auth/session-network": "Network error. Check your connection and try again.",
   "auth/account-exists-with-different-credential":
     "An account already exists with this email. Sign in with your email and password instead.",
   "auth/operation-not-allowed": "This sign-in method is not enabled yet. Please contact the academy.",
@@ -41,8 +50,11 @@ export function authErrorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-/** Popup dismissals are not worth showing as an error. */
-export function isUserCancellation(error: unknown): boolean {
+/**
+ * A second click while a Google window is already open cancels the first
+ * request; that superseded request is not an error worth showing.
+ */
+export function isSupersededRequest(error: unknown): boolean {
   const code = error && typeof error === "object" && "code" in error ? error.code : null;
-  return code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request";
+  return code === "auth/cancelled-popup-request";
 }

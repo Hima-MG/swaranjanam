@@ -1,4 +1,4 @@
-import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, inMemoryPersistence, setPersistence, type Auth } from "firebase/auth";
 
 // NEXT_PUBLIC_* values are inlined at build time, so each must be referenced
@@ -32,7 +32,8 @@ export function getClientAuth(): Promise<Auth> {
     return Promise.reject(new Error("firebase/not-configured"));
   }
   authPromise ??= (async () => {
-    const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    // The default app only: the notification centre runs its own named app.
+    const app: FirebaseApp = getApps().find((a) => a.name === "[DEFAULT]") ?? initializeApp(firebaseConfig);
     const auth = getAuth(app);
     // Local testing only (npm run dev:emulator): never set in production.
     const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST;
