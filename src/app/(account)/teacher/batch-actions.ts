@@ -8,7 +8,7 @@ import { resolveRole } from "@/lib/auth/constants";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { ACADEMY_TIME_ZONE, formatClassTime, normalizeMeetUrl, parseClassTimes } from "@/lib/lms/classes";
 import { writeAudit } from "@/lib/lms/server/audit";
-import { notifyBatchAssigned } from "@/lib/notifications/events";
+import { notifyBatchAssigned, notifyClassScheduled } from "@/lib/notifications/events";
 import { AccessError, requireActionUser, runAction } from "@/lib/lms/server/access";
 import { parseWeeklySchedule, scheduleLabel } from "@/lib/lms/registration";
 import { batchDeletionPlan, isBatchEligible } from "@/lib/lms/academy-courses";
@@ -316,11 +316,13 @@ export async function scheduleBatchClass(batchId: unknown, input: BatchClassInpu
         updatedAt: FieldValue.serverTimestamp(),
         history: [{ at: Timestamp.now(), by: user.uid, change: `Scheduled for ${times.date} ${times.startTime}–${times.endTime} IST (batch ${batch.name})` }],
       };
+      const targets: { classId: string; studentId: string }[] = [];
       members.forEach((m, i) => {
         const ref = i === 0 ? sessionRef : col("liveClasses").doc();
         tx.create(ref, { ...base, studentId: m!.studentId, billingAccountId: accounts[i] ? accounts[i]!.id : null });
+        targets.push({ classId: ref.id, studentId: m!.studentId });
       });
-      return { sessionKey: sessionRef.id, learners: members.length, name: batch.name };
+      return { sessionKey: sessionRef.id, learners: members.length, name: batch.name, targets };
     });
     await writeAudit(user, {
       action: "class.schedule",
@@ -328,6 +330,7 @@ export async function scheduleBatchClass(batchId: unknown, input: BatchClassInpu
       targetId: batchId,
       summary: `Scheduled "${title}" for batch "${result.name}" (${result.learners} learners) on ${formatClassTime(times.start.toISOString(), times.end.toISOString())}`,
     });
+    await notifyClassScheduled(result.targets, { title, startAt: times.start.toISOString(), endAt: times.end.toISOString() });
     refresh();
     return { sessionKey: result.sessionKey, learners: result.learners };
   });

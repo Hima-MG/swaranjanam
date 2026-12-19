@@ -28,7 +28,7 @@ import {
 } from "@/lib/lms/server/class-billing";
 import { mapLiveClass, sessionSiblings } from "@/lib/lms/server/classes";
 import { col, db } from "@/lib/lms/server/db";
-import { notifyClassCancelled, notifyClassRescheduled, notifyRecordingAvailable } from "@/lib/notifications/events";
+import { notifyClassCancelled, notifyClassRescheduled, notifyClassScheduled, notifyRecordingAvailable } from "@/lib/notifications/events";
 import { saveClassRecording } from "@/lib/lms/server/recordings";
 import { assertStudent } from "@/lib/lms/server/students";
 import {
@@ -143,6 +143,7 @@ export async function scheduleClass(input: ClassInput): Promise<ActionResult<{ c
         targetId: student.uid,
         summary: `Scheduled "${common.title}" for ${student.label} on ${formatClassTime(times.start.toISOString(), times.end.toISOString())}`,
       });
+      await notifyClassScheduled([{ classId: ref.id, studentId: student.uid }], { title: common.title, startAt: times.start.toISOString(), endAt: times.end.toISOString() });
       refresh();
       return { classId: ref.id };
     }
@@ -188,6 +189,10 @@ export async function scheduleClass(input: ClassInput): Promise<ActionResult<{ c
       targetId: packageId,
       summary: `Scheduled "${common.title}" for ${students.map((s) => s.label).join(" + ")} on ${formatClassTime(times.start.toISOString(), times.end.toISOString())} (package “${first.title}”)`,
     });
+    await notifyClassScheduled(
+      students.map((s, i) => ({ classId: refs[i].id, studentId: s.uid })),
+      { title: common.title, startAt: times.start.toISOString(), endAt: times.end.toISOString() },
+    );
     refresh();
     return { classId: sessionRef.id };
   });

@@ -17,6 +17,14 @@ export const NOTIFICATION_TYPES = [
   "class_rescheduled",
   "class_cancelled",
   "recording_available",
+  // Notification centre (in-app only)
+  "class_scheduled",
+  "class_reminder",
+  "material_added",
+  "recording_submitted",
+  "recording_approved",
+  "recording_correction",
+  "announcement",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -32,7 +40,7 @@ export interface NotificationView {
   createdAt: string | null;
 }
 
-/** Only same-site paths may be stored as notification links (no open redirects). */
+/** Only same-site paths (optionally with a #section) may be stored as notification links (no open redirects). */
 export function safeNotificationLink(link: unknown): string {
-  return typeof link === "string" && /^\/(?!\/)[A-Za-z0-9/_\-?=&.%]*$/.test(link) ? link : "/dashboard";
+  return typeof link === "string" && /^\/(?!\/)[A-Za-z0-9/_\-?=&.%]*(#[A-Za-z0-9_-]*)?$/.test(link) ? link : "/dashboard";
 }

@@ -4,7 +4,7 @@ import { getAuth, inMemoryPersistence, setPersistence, type Auth } from "firebas
 // NEXT_PUBLIC_* values are inlined at build time, so each must be referenced
 // literally. These identify the project and are safe to ship to the browser;
 // access is enforced by Firebase Auth and security rules.
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,

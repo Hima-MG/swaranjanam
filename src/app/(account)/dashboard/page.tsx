@@ -25,7 +25,6 @@ import { CreditsMeter, nextPaymentText, PackageStatusBadge } from "@/components/
 import { LmsThumbnail } from "@/components/lms/lms-thumbnail";
 import { MaterialContent, materialHeading, MaterialTypeIcon } from "@/components/lms/material-content";
 import { ProgressBar } from "@/components/lms/progress-bar";
-import { NotificationBell } from "@/components/lms/student/notification-bell";
 import { StudentSubmissionBadge } from "@/components/lms/student/submission-status";
 import { TestimonialPanel } from "@/components/lms/student/testimonial-panel";
 import { UpcomingClasses } from "@/components/lms/student/upcoming-classes";
@@ -52,7 +51,6 @@ import { getOwnLearning } from "@/lib/lms/server/materials";
 import { listOwnRegistrations } from "@/lib/lms/server/registrations";
 import { getStudentOverview } from "@/lib/lms/server/student";
 import { getOwnTestimonials } from "@/lib/lms/server/testimonials";
-import { listOwnNotifications } from "@/lib/notifications/service";
 
 export const metadata: Metadata = { title: "My Dashboard" };
 
@@ -88,7 +86,7 @@ async function StudentDashboard() {
   // Paid guest registrations made with this (verified) email are linked to the account now.
   await claimGuestRegistrations(user);
   // Every read below is bound to the signed-in student's uid in the data layer.
-  const [profile, overview, announcements, liveClasses, billing, ownTestimonials, batches, classBilling, registrations, notifications, submissions, learning] =
+  const [profile, overview, announcements, liveClasses, billing, ownTestimonials, batches, classBilling, registrations, submissions, learning] =
     await Promise.all([
       getUserProfile(user.uid),
       getStudentOverview(user),
@@ -100,7 +98,6 @@ async function StudentDashboard() {
       getOwnBatches(user),
       getOwnClassBilling(user),
       listOwnRegistrations(user),
-      listOwnNotifications(user),
       listAllOwnSubmissions(user),
       // Published materials of the student's active batches; a failure only hides that section.
       getOwnLearning(user).catch((error: Error) => {
@@ -181,9 +178,6 @@ async function StudentDashboard() {
               Namaskaram, <span className="text-gold">{firstName}</span>!
             </h2>
             <p className="mt-2 text-cream/85">Your musical journey continues. Here&apos;s your learning space.</p>
-          </div>
-          <div className="shrink-0 rounded-full bg-cream text-brown shadow-sm">
-            <NotificationBell initial={notifications} />
           </div>
         </div>
         {indicators.length > 0 && (

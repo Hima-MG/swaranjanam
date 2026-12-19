@@ -9,6 +9,7 @@ import { createMaterial, deleteMaterial, getBatchMaterial, moveMaterial, require
 import type { ActionResult } from "@/lib/lms/types";
 import { cleanText } from "@/lib/lms/validation";
 import { createBatchMaterialTicket, verifyBatchMaterialAsset, type UploadReceipt, type UploadTicket } from "@/lib/media/cloudinary";
+import { notifyMaterialPublished } from "@/lib/notifications/events";
 
 // Teacher-only batch learning materials. Every action re-verifies the teacher
 // session and the batch on the server (the batch id comes from the URL and is
@@ -39,6 +40,7 @@ export async function addLinkMaterial(batchId: string, type: unknown, input: Mat
     const parsed = parseMaterialInput(kind, input);
     invalid(parsed.errors);
     const id = await createMaterial(user, batch, kind, parsed.value, { videoId: parsed.videoId, url: parsed.url });
+    if (parsed.value.status === "published") await notifyMaterialPublished(id);
     await writeAudit(user, { action: "batch.material.create", targetType: "batch", targetId: batch.id, summary: `Added ${MATERIAL_TYPE_LABELS[kind]} "${parsed.value.title}" (${parsed.value.status}) to ${batch.name} [${id}]` });
     refresh();
     return null;
@@ -64,6 +66,7 @@ export async function addFileMaterial(batchId: string, type: unknown, input: Mat
     invalid(parsed.errors);
     const asset = await verifyBatchMaterialAsset(batch.id, kind, receipt);
     const id = await createMaterial(user, batch, kind, parsed.value, { asset, fileName: cleanText(fileName, 200) || null });
+    if (parsed.value.status === "published") await notifyMaterialPublished(id);
     await writeAudit(user, { action: "batch.material.create", targetType: "batch", targetId: batch.id, summary: `Uploaded ${MATERIAL_TYPE_LABELS[kind]} "${parsed.value.title}" (${parsed.value.status}) to ${batch.name} [${id}]` });
     refresh();
     return null;
@@ -78,6 +81,7 @@ export async function editMaterial(batchId: string, materialId: string, input: M
     const parsed = parseMaterialInput(existing.type, input);
     invalid(parsed.errors);
     await updateMaterial(user, batch, existing.id, parsed.value, { videoId: parsed.videoId, url: parsed.url });
+    if (parsed.value.status === "published") await notifyMaterialPublished(existing.id);
     await writeAudit(user, { action: "batch.material.update", targetType: "batch", targetId: batch.id, summary: `Edited material "${parsed.value.title}" (${parsed.value.status}) in ${batch.name} [${existing.id}]` });
     refresh();
     return null;
@@ -88,6 +92,7 @@ export async function publishMaterial(batchId: string, materialId: string, publi
   return runAction("publishMaterial", async () => {
     const { user, batch } = await authorize(batchId);
     const existing = await setMaterialStatus(user, batch, materialId, publish ? "published" : "draft");
+    if (publish) await notifyMaterialPublished(existing.id);
     await writeAudit(user, { action: publish ? "batch.material.publish" : "batch.material.unpublish", targetType: "batch", targetId: batch.id, summary: `${publish ? "Published" : "Moved to draft"} "${existing.title}" in ${batch.name} [${existing.id}]` });
     refresh();
     return null;

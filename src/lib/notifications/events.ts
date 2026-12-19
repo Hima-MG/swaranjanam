@@ -483,3 +483,163 @@ function uniqueByStudent<T extends ClassTarget>(targets: T[]): T[] {
   const seen = new Set<string>();
   return targets.filter((t) => t.studentId && !seen.has(t.studentId) && seen.add(t.studentId));
 }
+
+// --- Notification centre: classes, materials, recordings, announcements (in-app only) --------------
+
+/** Runs notify() calls a few at a time: a batch or the whole academy without one long serial wait. */
+async function fanOut<T>(items: T[], each: (item: T) => Promise<NotifyOutcome>): Promise<NotifyOutcome[]> {
+  const outcomes: NotifyOutcome[] = [];
+  for (let i = 0; i < items.length; i += 10) outcomes.push(...(await Promise.all(items.slice(i, i + 10).map(each))));
+  return outcomes;
+}
+// Each event key names the record and the student, so a repeated action, retry
+// or re-run writes nothing new (notify() creates the document only once).
+
+/** New class(es) scheduled: one record per learner. */
+export async function notifyClassScheduled(targets: ClassTarget[], info: { title: string; startAt: string; endAt: string }): Promise<void> {
+  await guarded("class scheduled", async () => {
+    const when = formatClassTime(info.startAt, info.endAt);
+    const outcomes: NotifyOutcome[] = [];
+    for (const t of uniqueByStudent(targets)) {
+      outcomes.push(
+        await notify({
+          eventKey: `class-scheduled:${t.classId}`,
+          userId: t.studentId,
+          type: "class_scheduled",
+          title: "New class scheduled",
+          message: `“${info.title}” is scheduled for ${when}.`,
+          relatedRecordId: t.classId,
+          link: "/dashboard#next-class",
+        }),
+      );
+    }
+    return outcomes;
+  });
+}
+
+/** Look-ahead for class reminders; the daily job covers the next day's classes. */
+export const CLASS_REMINDER_WINDOW_MS = 26 * 60 * 60 * 1000;
+
+/**
+ * Reminds each learner of a scheduled class starting within the window. Run by
+ * the scheduled job, never on page load. One reminder per class record, ever.
+ */
+export async function notifyUpcomingClassReminders(nowMs = Date.now()): Promise<{ reminded: number }> {
+  let reminded = 0;
+  await guarded("class reminders", async () => {
+    // Range on startAt only (single-field index); status is checked here.
+    const snap = await col("liveClasses")
+      .where("startAt", ">", new Date(nowMs))
+      .where("startAt", "<=", new Date(nowMs + CLASS_REMINDER_WINDOW_MS))
+      .get();
+    for (const doc of snap.docs) {
+      const d = doc.data();
+      const studentId = typeof d.studentId === "string" ? d.studentId : "";
+      if (d.status !== "scheduled" || !studentId) continue;
+      const startAt = toIso(d.startAt);
+      const endAt = toIso(d.endAt);
+      if (!startAt || !endAt) continue;
+      const outcome = await notify({
+        eventKey: `class-reminder:${doc.id}:${startAt}`,
+        userId: studentId,
+        type: "class_reminder",
+        title: "Class reminder",
+        message: `“${String(d.title ?? "Your class")}” is on ${formatClassTime(startAt, endAt)}.`,
+        relatedRecordId: doc.id,
+        link: "/dashboard#next-class",
+      });
+      if (outcome === "created") reminded += 1;
+    }
+  });
+  return { reminded };
+}
+
+/** A batch material is (now) published: every active member of that batch. */
+export async function notifyMaterialPublished(materialId: string): Promise<void> {
+  await guarded("material published", async () => {
+    const material = await col("batchMaterials").doc(materialId).get();
+    if (!material.exists || material.get("status") !== "published") return;
+    const batchId = String(material.get("batchId") ?? "");
+    const courseId = String(material.get("courseId") ?? "");
+    const title = String(material.get("title") ?? "New material");
+    const members = await col("batchMembers").where("batchId", "==", batchId).get();
+    const studentIds = members.docs.filter((m) => m.get("status") === "active").map((m) => String(m.get("studentId") ?? "")).filter(Boolean);
+    return fanOut([...new Set(studentIds)], (studentId) =>
+      notify({
+        eventKey: `material:${materialId}:${studentId}`,
+        userId: studentId,
+        type: "material_added",
+        title: "New learning material",
+        message: `“${title}” has been added to your batch.`,
+        relatedRecordId: materialId,
+        link: courseId ? `/dashboard/courses/${courseId}#my-learning` : "/dashboard#materials",
+      }),
+    );
+  });
+}
+
+/** The student's own recording (or a new attempt) was received. */
+export async function notifySubmissionReceived(submissionId: string): Promise<void> {
+  await guarded("submission received", async () => {
+    const snap = await col("submissions").doc(submissionId).get();
+    if (!snap.exists) return;
+    const attempts = Array.isArray(snap.get("attempts")) ? (snap.get("attempts") as unknown[]).length : 1;
+    return notify({
+      eventKey: `submission-received:${submissionId}:${attempts}`,
+      userId: String(snap.get("studentId") ?? "") || null,
+      type: "recording_submitted",
+      title: attempts > 1 ? "Corrected recording submitted" : "Recording submitted",
+      message: `“${String(snap.get("title") ?? "Your recording")}” was received. Your teacher will review it.`,
+      relatedRecordId: submissionId,
+      link: "/dashboard/submissions",
+    });
+  });
+}
+
+/** A teacher reviewed the recording: approved, or corrections requested. */
+export async function notifySubmissionReviewed(submissionId: string): Promise<void> {
+  await guarded("submission reviewed", async () => {
+    const snap = await col("submissions").doc(submissionId).get();
+    if (!snap.exists) return;
+    const status = snap.get("status");
+    if (status !== "reviewed" && status !== "needs_revision") return;
+    const reviews = Array.isArray(snap.get("feedback")) ? (snap.get("feedback") as unknown[]).length : 0;
+    const title = String(snap.get("title") ?? "your recording");
+    const approved = status === "reviewed";
+    return notify({
+      eventKey: `submission-review:${submissionId}:${reviews}`,
+      userId: String(snap.get("studentId") ?? "") || null,
+      type: approved ? "recording_approved" : "recording_correction",
+      title: approved ? "Recording approved" : "Correction requested",
+      message: approved
+        ? `Your teacher approved “${title}”. Read the feedback on your recordings page.`
+        : `Your teacher asked for corrections on “${title}”. Read the feedback and resubmit.`,
+      relatedRecordId: submissionId,
+      link: "/dashboard/submissions",
+    });
+  });
+}
+
+/** A published announcement: its course's actively enrolled students, or every student. */
+export async function notifyAnnouncementPublished(announcementId: string): Promise<void> {
+  await guarded("announcement", async () => {
+    const snap = await col("announcements").doc(announcementId).get();
+    if (!snap.exists || snap.get("published") !== true) return;
+    const courseId = typeof snap.get("courseId") === "string" && snap.get("courseId") ? String(snap.get("courseId")) : null;
+    const studentIds = courseId
+      ? (await col("enrollments").where("courseId", "==", courseId).get()).docs.filter((e) => e.get("status") === "active").map((e) => String(e.get("studentId") ?? ""))
+      : (await col("users").where("role", "==", "student").get()).docs.map((u) => u.id);
+    const title = String(snap.get("title") ?? "Academy announcement");
+    return fanOut([...new Set(studentIds.filter(Boolean))], (studentId) =>
+      notify({
+        eventKey: `announcement:${announcementId}:${studentId}`,
+        userId: studentId,
+        type: "announcement",
+        title: "New announcement",
+        message: title,
+        relatedRecordId: announcementId,
+        link: "/dashboard#announcements",
+      }),
+    );
+  });
+}

@@ -19,6 +19,7 @@ const env = {
   FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
   FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
   NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+  NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
   FIREBASE_ADMIN_PROJECT_ID: PROJECT,
   // A throwaway key: the emulators accept any credential, and the real Admin key is never loaded.
   FIREBASE_ADMIN_CLIENT_EMAIL: `local@${PROJECT}.iam.gserviceaccount.com`,

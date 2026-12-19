@@ -60,6 +60,28 @@ normal error and must be repeated once online.
 To roll out a change to caching, edit `public/sw.js` and bump `VERSION`; old caches are
 deleted when the new worker activates.
 
+## In-app notification centre
+
+Students get a bell in the header on every page (also in the installed app) with an unread
+count, a panel with the latest notifications grouped Today / Yesterday / Earlier, and a full
+history at `/dashboard/notifications` with an unread filter, "mark read" and "mark all as read".
+On supported installed apps the unread count also shows on the app icon.
+
+Notifications are created on the server (`src/lib/notifications/events.ts`) after each action
+commits, in the existing `notifications` collection. Each has a stable event key, so a retry,
+repeat or page refresh never creates a duplicate. Events: class scheduled, rescheduled or
+cancelled; class reminders (the daily scheduled job, for the next day's classes); new batch
+materials; recording submitted, correction requested and approved; announcements; payment
+due, overdue, confirmed or failed; registration and batch updates.
+
+Updates are live: the browser listens to the student's own notifications with a short-lived
+Firebase sign-in issued by the server. `firestore.rules` lets a user read only their own
+notifications and write nothing; "mark as read" goes through the server. If the live
+connection isn't available, the bell refreshes every minute and when the app is reopened.
+
+These are in-app notifications, not push notifications: they appear when the student opens
+the app. Push is prepared separately (below).
+
 ## Push notifications (prepared, not switched on)
 
 `public/sw.js` already shows a push it receives and opens its link (same-site paths only)
@@ -70,8 +92,10 @@ academy announcements, and which existing in-app notification types map to them.
 Nothing sends pushes yet. To switch them on, the academy needs:
 1. VAPID keys (`npx web-push generate-vapid-keys`): `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and a
    server-only `VAPID_PRIVATE_KEY` in the environment. Never commit the private key.
-2. A signed-in "Turn on notifications" control that asks the browser's permission and
-   saves the subscription for that student only (server-side, checked against the session).
+2. A signed-in "Turn on phone notifications" button on `/dashboard/notifications` that calls
+   `subscribeToPush()` (`src/lib/pwa/push-client.ts`; it asks the browser's permission only
+   when the student clicks) and saves the subscription for that student only, server-side.
+   The page already shows the student whether phone notifications are available.
 3. A server-side sender called from `recordNotification` in `src/lib/notifications/service.ts`
    for the mapped types, using `buildPushPayload`, and removing subscriptions the push
    service reports as expired. Keep messages short and free of fees, amounts and feedback
