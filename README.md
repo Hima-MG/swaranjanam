@@ -101,6 +101,12 @@ courses through `src/lib/catalog/server.ts` (cached, refreshed whenever a
 teacher saves a change). Signed-in LMS pages read through the server-only
 modules in `src/lib/lms/server/`, which authorise every request.
 
+## Installable app (PWA)
+
+Students can install the portal on Android, iPhone/iPad and desktop and use it like an app.
+Installation steps, what is cached offline (static files only, never student or payment data)
+and the prepared push-notification setup are in [docs/pwa.md](docs/pwa.md).
+
 ## Current implementation status
 
 **Done**

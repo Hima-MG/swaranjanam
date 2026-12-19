@@ -212,6 +212,31 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  /* App-like touch: no grey tap flash (controls have their own pressed states) and
+     no double-tap-zoom delay on controls. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+/* Installed app (home-screen launch): no rubber-band bounce past the page edges. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
 }
 
 /* -----------------------------------------------------------------------------
