@@ -177,7 +177,7 @@ async function StudentDashboard() {
         <div aria-hidden="true" className="pointer-events-none absolute -top-20 -right-16 size-64 rounded-full border-[28px] border-gold/10" />
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="welcome" className="font-heading text-3xl leading-tight font-semibold break-words sm:text-4xl">
+            <h2 id="welcome" className="font-heading text-3xl text-cream leading-tight font-semibold break-words sm:text-4xl">
               Namaskaram, <span className="text-gold">{firstName}</span>!
             </h2>
             <p className="mt-2 text-cream/85">Your musical journey continues. Here&apos;s your learning space.</p>

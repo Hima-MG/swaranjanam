@@ -191,8 +191,11 @@ export function HelpAssistant({ whatsappUrl }: { whatsappUrl: string }) {
           aria-label="Need help? Chat with us on WhatsApp (opens WhatsApp)"
           className="group relative flex items-center gap-2 rounded-full bg-[#1f8f4e] py-2.5 pr-4 pl-3 text-sm font-semibold text-white shadow-lg ring-2 ring-white/80 transition-all outline-none hover:-translate-y-0.5 hover:bg-[#187a42] hover:shadow-xl focus-visible:ring-4 focus-visible:ring-[#1f8f4e]/40 active:translate-y-0 active:scale-[0.98]"
         >
-          <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-full bg-[#1f8f4e]/40 motion-safe:animate-[ping_2.5s_cubic-bezier(0,0,0.2,1)_3]" />
-          <WhatsAppIcon className="size-6 shrink-0" />
+          <span className="relative flex size-6 shrink-0 items-center justify-center">
+            {/* Subtle attention pulse around the icon, three times after load; off for reduced motion. */}
+            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white/50 motion-safe:animate-[ping_2s_cubic-bezier(0,0,0.2,1)_3]" />
+            <WhatsAppIcon className="relative size-6" />
+          </span>
           <span className="whitespace-nowrap">Need Help? Chat with Us</span>
         </a>
       </div>
