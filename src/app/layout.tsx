@@ -4,6 +4,9 @@ import { Cormorant_Garamond, DM_Sans, Noto_Sans_Malayalam } from "next/font/goog
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
+const GTM_ID = "GTM-NLD68MCM";
+const GTM_SNIPPET = `(function(w,d,s,l,i){if(w.google_tag_manager&&w.google_tag_manager[i])return;w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${GTM_ID}');`;
+
 const display = Cormorant_Garamond({
   variable: "--font-display",
   subsets: ["latin"],
@@ -49,7 +52,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${display.variable} ${body.variable} ${malayalam.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <head>
+        {/* Google Tag Manager. The root layout never re-renders on client navigation;
+            the guard also skips a second init if the container is already loaded. */}
+        <script id="gtm" dangerouslySetInnerHTML={{ __html: GTM_SNIPPET }} />
+      </head>
+      <body className="flex min-h-full flex-col">
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+            height="0"
+            width="0"
+            style={{ display: "none", visibility: "hidden" }}
+          />
+        </noscript>
+        {children}
+      </body>
     </html>
   );
 }
