@@ -26,6 +26,12 @@ export const PUSH_TOPIC_FOR_TYPE: Partial<Record<NotificationType, PushTopic>> =
   class_rescheduled: "upcoming_class",
   class_cancelled: "upcoming_class",
   recording_available: "new_material",
+  class_scheduled: "upcoming_class",
+  class_reminder: "upcoming_class",
+  material_added: "new_material",
+  recording_approved: "recording_feedback",
+  recording_correction: "recording_correction",
+  announcement: "announcement",
 };
 
 /** The JSON body public/sw.js reads in its "push" handler. */

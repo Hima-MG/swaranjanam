@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { runScheduledBilling } from "@/lib/lms/server/class-billing";
 import { provisionPendingRegistrations } from "@/lib/lms/server/guest-enrolment";
+import { notifyUpcomingClassReminders } from "@/lib/notifications/events";
 import { retryFailedEmails } from "@/lib/notifications/service";
 
 /**
@@ -15,6 +16,7 @@ import { retryFailedEmails } from "@/lib/notifications/service";
  *     and restores accounts whose overdue invoices are now paid.
  *  4. Notifies students (invoice, payment due, overdue) and retries failed
  *     notification emails (emailOutbox).
+ *  5. In-app reminders for classes in the next day (once per class).
  * Idempotent: running it again (or concurrently) never duplicates anything.
  *
  * Protected by CRON_SECRET: Vercel Cron sends "Authorization: Bearer <CRON_SECRET>".
@@ -36,6 +38,7 @@ export async function GET(request: Request) {
     console.error("[cron] email retry failed:", (error as Error)?.message);
     return { attempted: 0, sent: 0, failed: 0 };
   });
+  const reminders = await notifyUpcomingClassReminders();
   const errors = summary.errors + accounts.errors;
-  return Response.json({ ok: errors === 0, ...summary, accountsProvisioned: accounts.attempted, emailsRetried: emails.attempted, emailsSent: emails.sent, errors }, { status: errors ? 500 : 200 });
+  return Response.json({ ok: errors === 0, ...summary, accountsProvisioned: accounts.attempted, emailsRetried: emails.attempted, emailsSent: emails.sent, classReminders: reminders.reminded, errors }, { status: errors ? 500 : 200 });
 }

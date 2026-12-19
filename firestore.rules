@@ -23,6 +23,9 @@ rules_version = '2';
 //                                        while that course's billing is suspended. Files are
 //                                        Cloudinary "authenticated" assets: records hold no
 //                                        URL; the server signs one per authorised view.
+//   notifications/{n_<hash>}             a student's in-app notifications (userId). Only the
+//                                        owner may read them (the real-time bell); every
+//                                        write, including "mark as read", goes through the server.
 //   auditLogs/{autoId}                   teacher-only (server); no client access
 //   testimonials/{autoId}                server only; public site shows approved + consented
 //                                        ones through the app. Covered by the catch-all deny.
@@ -82,6 +85,13 @@ service cloud.firestore {
         && course(courseId).status in ["published", "archived"]
         && !suspendedAccount(courseId, "batch")
         && !suspendedAccount(courseId, "individual");
+    }
+
+    match /notifications/{notificationId} {
+      // Own notifications only: a list query must filter on userId == own uid.
+      // Teachers get no special access to anyone's notifications.
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
     }
 
     match /users/{uid} {

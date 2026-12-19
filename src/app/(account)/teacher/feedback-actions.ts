@@ -7,6 +7,7 @@ import { writeAudit } from "@/lib/lms/server/audit";
 import { AccessError, requireActionUser, runAction } from "@/lib/lms/server/access";
 import { col, db } from "@/lib/lms/server/db";
 import { mapReview, mapSubmission } from "@/lib/lms/server/feedback";
+import { notifySubmissionReviewed } from "@/lib/notifications/events";
 import type { ActionResult } from "@/lib/lms/types";
 import { cleanText, isValidId } from "@/lib/lms/validation";
 
@@ -46,6 +47,7 @@ export async function giveSubmissionFeedback(
       return `Feedback on "${submission.title}" (attempt ${attempt}): ${statusInput === "reviewed" ? "reviewed" : "needs revision"}`;
     });
     await writeAudit(user, { action: "submission.feedback", targetType: "submission", targetId: submissionId, summary });
+    await notifySubmissionReviewed(submissionId);
     refresh();
     return null;
   });

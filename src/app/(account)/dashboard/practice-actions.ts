@@ -6,6 +6,7 @@ import { refresh } from "next/cache";
 import { AccessError, authorizeStudentForCourse, requireActionUser, runAction } from "@/lib/lms/server/access";
 import { col, db } from "@/lib/lms/server/db";
 import { mapSubmission } from "@/lib/lms/server/feedback";
+import { notifySubmissionReceived } from "@/lib/notifications/events";
 import {
   createSubmissionUploadTicket,
   deleteAsset,
@@ -100,8 +101,8 @@ export async function submitPractice(courseId: string, lessonIdInput: unknown, i
     }
 
     const [asset, batchId] = await Promise.all([verifySubmissionAsset(user.uid, kind, input.receipt), activeBatchFor(user.uid, course.id)]);
+    const ref = col("submissions").doc();
     try {
-      const ref = col("submissions").doc();
       await ref.create({
         studentId: user.uid,
         courseId: course.id,
@@ -121,6 +122,7 @@ export async function submitPractice(courseId: string, lessonIdInput: unknown, i
       throw error;
     }
     await col("users").doc(user.uid).set({ lastActiveAt: FieldValue.serverTimestamp() }, { merge: true });
+    await notifySubmissionReceived(ref.id);
     refresh();
     return null;
   });
@@ -160,6 +162,7 @@ export async function resubmitPractice(submissionId: unknown, input: PracticeInp
       await deleteAsset(asset.publicId, asset.resourceType);
       throw error;
     }
+    await notifySubmissionReceived(ref.id);
     refresh();
     return null;
   });

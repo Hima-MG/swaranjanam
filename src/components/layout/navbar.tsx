@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { Logo } from "@/components/layout/logo";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { NotificationBell } from "@/components/lms/student/notification-bell";
 import { NavLinks } from "@/components/layout/nav-links";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -33,9 +34,11 @@ function GuestActions() {
  */
 async function AccountActions() {
   let dashboardHref: string | null = null;
+  let student = false;
   try {
     const user = await getSession(false);
     if (user) dashboardHref = ROLE_HOME[user.role];
+    student = user?.role === "student";
   } catch {
     // Misconfigured auth must never break public pages; show guest actions.
   }
@@ -43,6 +46,8 @@ async function AccountActions() {
 
   return (
     <>
+      {/* Students only: their own notifications (teachers have their own operations inbox). */}
+      {student && <NotificationBell />}
       <Button asChild variant="ghost" className="hidden text-brown sm:inline-flex">
         <Link href={dashboardHref}>
           <LayoutDashboard data-icon="inline-start" />

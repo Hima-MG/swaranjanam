@@ -48,6 +48,9 @@ describe("notification links and ids", () => {
     assert.equal(safeNotificationLink("/receipts/rzp_pay_1"), "/receipts/rzp_pay_1");
     assert.equal(safeNotificationLink("https://evil.test"), "/dashboard");
     assert.equal(safeNotificationLink("//evil.test"), "/dashboard");
+    assert.equal(safeNotificationLink("/dashboard#next-class"), "/dashboard#next-class");
+    assert.equal(safeNotificationLink("/dashboard#a#b"), "/dashboard");
+    assert.equal(safeNotificationLink("/#//evil.test"), "/dashboard");
     assert.equal(safeNotificationLink(null), "/dashboard");
   });
   test("ids are deterministic per event key (idempotency) and distinct across events", () => {

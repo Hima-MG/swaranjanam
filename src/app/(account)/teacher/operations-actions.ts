@@ -9,6 +9,7 @@ import { AccessError, requireActionUser, runAction } from "@/lib/lms/server/acce
 import { col } from "@/lib/lms/server/db";
 import type { ActionResult } from "@/lib/lms/types";
 import { cleanText, isValidId } from "@/lib/lms/validation";
+import { notifyAnnouncementPublished } from "@/lib/notifications/events";
 
 // Academy operations: announcements, notification read-state and the
 // teacher's own profile. Every action re-checks the teacher session.
@@ -56,6 +57,7 @@ export async function saveAnnouncement(announcementId: unknown, input: Announcem
       const ref = col("announcements").doc(announcementId);
       if (!(await ref.get()).exists) throw new AccessError("That announcement could not be found.");
       await ref.update({ ...value, updatedBy: user.uid, updatedAt: FieldValue.serverTimestamp() });
+      if (value.published) await notifyAnnouncementPublished(ref.id);
       await writeAudit(user, { action: "announcement.update", targetType: "announcement", targetId: ref.id, summary: `Updated announcement "${value.title}"` });
     } else {
       const ref = col("announcements").doc();
@@ -72,6 +74,7 @@ export async function saveAnnouncement(announcementId: unknown, input: Announcem
         targetId: ref.id,
         summary: `${value.published ? "Published" : "Drafted"} announcement "${value.title}"`,
       });
+      if (value.published) await notifyAnnouncementPublished(ref.id);
     }
     refresh();
     return null;
