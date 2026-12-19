@@ -75,13 +75,14 @@ export const UPLOAD_RULES: Record<UploadKind, UploadRule> = {
     resourceType: "video",
     // Cloudinary reports the detected container, not the file's extension:
     // M4A and AAC-in-MP4 files come back as "mp4", some MP3s as "mpga"/"mpeg".
-    formats: ["mp3", "mpga", "mpeg", "m4a", "mp4", "aac", "wav", "ogg", "oga"],
+    formats: ["mp3", "mpga", "mpeg", "m4a", "mp4", "aac", "wav", "ogg", "oga", "webm"],
     accept: [
       ".mp3",
       ".m4a",
       ".aac",
       ".wav",
       ".ogg",
+      ".webm",
       "audio/mpeg",
       "audio/mp3",
       "audio/mp4",
@@ -90,6 +91,7 @@ export const UPLOAD_RULES: Record<UploadKind, UploadRule> = {
       "audio/wav",
       "audio/x-wav",
       "audio/ogg",
+      "audio/webm",
     ],
     maxBytes: 50 * MB,
     label: "MP3, M4A, AAC, WAV or OGG audio, up to 50 MB",
@@ -114,9 +116,10 @@ const FILE_CHECKS: Record<UploadKind, { extensions: string[]; mimeTypes: string[
   pdf: { extensions: ["pdf"], mimeTypes: ["application/pdf", "application/x-pdf"], families: [] },
   document: { extensions: UPLOAD_RULES.document.formats, mimeTypes: [], families: ["application/", "text/"] },
   audio: {
-    extensions: ["mp3", "m4a", "aac", "wav", "ogg"],
-    mimeTypes: ["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg"],
-    families: ["audio/", "video/mp4", "application/ogg"],
+    // "webm": recordings made in the browser (Chrome/Firefox MediaRecorder).
+    extensions: ["mp3", "m4a", "aac", "wav", "ogg", "webm"],
+    mimeTypes: ["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm"],
+    families: ["audio/", "video/mp4", "video/webm", "application/ogg"],
   },
   video: {
     extensions: ["mp4", "mov", "webm", "m4v"],

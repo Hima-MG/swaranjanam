@@ -122,6 +122,16 @@ export async function listOwnSubmissions(user: SessionUser, courseId: string, le
     .sort((a, b) => (b.lastSubmittedAt ?? "").localeCompare(a.lastSubmittedAt ?? ""));
 }
 
+/** Every submission of the signed-in student, across all courses, newest first. */
+export async function listAllOwnSubmissions(user: SessionUser) {
+  if (user.role !== "student") return [];
+  const snapshot = await col("submissions").where("studentId", "==", user.uid).get();
+  return snapshot.docs
+    .map(mapSubmission)
+    .filter((s): s is SubmissionRecord => s !== null && s.studentId === user.uid)
+    .sort((a, b) => (b.lastSubmittedAt ?? "").localeCompare(a.lastSubmittedAt ?? ""));
+}
+
 export async function getOwnReview(user: SessionUser, courseId: string) {
   if (user.role !== "student" || !isValidId(courseId)) return null;
   const review = mapReview(await col("reviews").doc(reviewId(courseId, user.uid)).get());
