@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, DM_Sans, Noto_Sans_Malayalam } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 
 import { ConnectivityBanner } from "@/components/pwa/connectivity-banner";
 import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
@@ -89,6 +90,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ConnectivityBanner />
         {children}
         <ServiceWorkerRegistrar />
+        <Analytics />
       </body>
     </html>
   );
