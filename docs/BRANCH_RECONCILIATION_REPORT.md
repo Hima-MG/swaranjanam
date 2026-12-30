@@ -1,6 +1,6 @@
 # Batch allocation branch: comparison with PR 28
 
-**Both branches are untouched.** The comparison used simulated merges that change no files or branches.
+**Neither branch's code was changed.** The comparison used simulated merges that change no files or branches.
 
 | | Batch branch | Audit branch (PR 28) |
 |---|---|---|
@@ -8,11 +8,9 @@
 | Work | One commit, `993e30d`, 5 December 2026 | One commit, `c9c973e` |
 | Size | 30 files, +1020 / −266 | See PR 28 |
 | Position | 1 ahead, 26 behind `main` | Up to date with `main` |
-| Backup | **This computer only; never pushed** | On GitHub |
+| Backup | On GitHub since 30 December 2026 (no pull request) | On GitHub |
 
 Uncommitted work: none in this folder, and there are no stashes.
-
-> **First step, whatever you decide:** push the batch branch as a backup. It exists in one place only.
 
 ## What the batch branch does
 
@@ -57,10 +55,9 @@ The new public address should also be checked for load: it has no limit of its o
 
 ## Recommended order
 
-1. Push `fix/admin-controlled-batch-allocation` as a backup.
-2. Merge PR 28, then the rate-limiting pull request.
-3. Make a **new** branch from the updated `main` and bring `993e30d` in with `git cherry-pick`, solving the six files as above. Keep the original branch until it is live.
-4. Add the branch's own test file, `admin-batch-allocation.emulator.test.mjs`, to the `test:emulator` list, and run everything.
-5. Test by hand: a paid guest, a paid signed-in student, a manual payment, and a student with an existing account. Each must show as **paid** and as **waiting for a batch**, then get access once assigned.
+1. Merge PR 28, then the rate-limiting pull request.
+2. Make a **new** branch from the updated `main` and bring `993e30d` in with `git cherry-pick`, solving the six files as above. Keep the original branch until it is live.
+3. Add the branch's own test file, `admin-batch-allocation.emulator.test.mjs`, to the `test:emulator` list, and run everything.
+4. Test by hand: a paid guest, a paid signed-in student, a manual payment, and a student with an existing account. Each must show as **paid** and as **waiting for a batch**, then get access once assigned.
 
-Before step 3, please confirm the product decision: **students never choose a batch, and batch students are no longer asked for preferred days and times.**
+Before step 2, please confirm the product decision: **students never choose a batch, and batch students are no longer asked for preferred days and times.**
