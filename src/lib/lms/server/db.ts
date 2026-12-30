@@ -75,6 +75,8 @@ export const COLLECTIONS = {
   // Student notifications and their emails (lib/notifications/service.ts).
   notifications: "notifications",
   emailOutbox: "emailOutbox",
+  // Attempt counters for the public registration form (rate-limit.ts).
+  rateLimits: "rateLimits",
 } as const;
 
 export function db() {
