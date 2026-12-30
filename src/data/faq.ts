@@ -28,7 +28,7 @@ export function faqItems(fee: PublicCourseFees | null): FaqItem[] {
     },
     {
       question: "How are classes conducted?",
-      answer: "Classes are 100% online via Google Meet. Each session is 1 hour long, once a week, in small batches of up to 5 students.",
+      answer: "Classes are 100% online via Google Meet. Each session is 1 hour long, once a week, in small batches. Each course page shows its current batch timings and seats left.",
     },
     { question: "What are the fees?", answer: fees },
     {

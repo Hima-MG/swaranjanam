@@ -320,7 +320,10 @@ describe("overdue invoice → next class blocked → restored after verified pay
     return processVerifiedGatewayPayment({ orderId: `order_${tag}`, paymentId: `pay_${tag}`, amountMinor, currency: "INR", status: "captured", via: "webhook" });
   };
 
-  test("no restriction during the 3-day window; overdue after the deadline → no Meet link; verified payment restores it", async () => {
+  test("no restriction during the 3-day window; overdue after the deadline → no Meet link; verified payment restores it", async (t) => {
+    // Student pages also check the deadline against the clock: pin it inside the payment window,
+    // so this test does not depend on the date it is run.
+    t.mock.timers.enable({ apis: ["Date"], now: NOV_DEADLINE - 60 * 60 * 1000 });
     const accountId = await newBatchLearner("o1");
     await verifyAdvance(accountId);
     for (let n = 1; n <= 4; n++) await charge(await weekly("o1", accountId, n), "attended");

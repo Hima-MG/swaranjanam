@@ -18,7 +18,7 @@ import {
 import { toStudentView, type LiveClassRecord, type StudentClassView } from "@/lib/lms/classes";
 import { batchCapacityOf, DEFAULT_BATCH_CAPACITY } from "@/lib/lms/course-pricing";
 import { scheduleLabel, schedulesConflict, WEEKDAYS, type Weekday, type WeeklySchedule } from "@/lib/lms/registration";
-import { AccessError } from "@/lib/lms/server/access";
+import { AccessError, revokedCourseIds } from "@/lib/lms/server/access";
 import { assertLegacyDuesClearedInTx, courseRateInTx, enforceOverdueForStudent, initialAgreedRates, mapAccount } from "@/lib/lms/server/class-billing";
 import { mapLiveClass } from "@/lib/lms/server/classes";
 import { col, db, mapEnrollment, toIso } from "@/lib/lms/server/db";
@@ -667,9 +667,10 @@ export async function getOwnBatches(user: SessionUser) {
   await enforceOverdueForStudent(user.uid);
   const batches = (await db().getAll(...active.map((m) => col("batches").doc(m.batchId)))).map(mapBatch).filter((b): b is BatchRecord => b !== null);
   const nowMs = Date.now();
-  const [classesSnap, accounts] = await Promise.all([
+  const [classesSnap, accounts, revoked] = await Promise.all([
     col("liveClasses").where("studentId", "==", user.uid).get(),
     db().getAll(...active.map((m) => col("billingAccounts").doc(m.accountId))),
+    revokedCourseIds(user.uid),
   ]);
   const blockByBatch = new Map(
     active.map((m, i) => {
@@ -679,8 +680,8 @@ export async function getOwnBatches(user: SessionUser) {
   );
   const own = classesSnap.docs.map(mapLiveClass).filter((c): c is LiveClassRecord => c !== null && c.studentId === user.uid);
   return batches.map((b) => {
-    // Unpaid invoice past its due date, or first-class payment not verified: no Meet link or join buttons (reversible).
-    const block = blockByBatch.get(b.id) ?? null;
+    // Enrolment revoked, unpaid invoice past its due date, or first-class payment not verified: no Meet link or join buttons (reversible).
+    const block = revoked.has(b.courseId) ? ("revoked" as const) : (blockByBatch.get(b.id) ?? null);
     return {
       id: b.id,
       name: b.name,

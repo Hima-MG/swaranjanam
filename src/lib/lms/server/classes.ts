@@ -4,6 +4,7 @@ import type { DocumentData, DocumentReference, DocumentSnapshot, Transaction } f
 
 import type { SessionUser } from "@/lib/auth/session";
 import { CLASS_BLOCK_MESSAGES, classAccessBlock } from "@/lib/lms/class-billing";
+import { revokedCourseIds } from "@/lib/lms/server/access";
 import { enforceOverdueForStudent, mapAccount } from "@/lib/lms/server/class-billing";
 import { col, db, toIso } from "@/lib/lms/server/db";
 import {
@@ -191,16 +192,20 @@ export async function listOwnClasses(user: SessionUser): Promise<{ classes: Stud
   if (user.role !== "student") return { classes: [], nowMs };
   // An invoice past its payment deadline suspends access now, not only at the next scheduled run.
   await enforceOverdueForStudent(user.uid, nowMs);
-  const [snapshot, accountsSnap] = await Promise.all([
+  const [snapshot, accountsSnap, revoked] = await Promise.all([
     col("liveClasses").where("studentId", "==", user.uid).get(),
     col("billingAccounts").where("studentId", "==", user.uid).get(),
+    revokedCourseIds(user.uid),
   ]);
   // Accounts (batch or individual) that may not join the next class: an invoice unpaid past its payment deadline
-  // (suspension) or the first-class payment not yet verified. No Meet links (reversible).
+  // (suspension), the first-class payment not yet verified, or the course enrolment revoked. No Meet links (reversible).
   const blockedAccounts = new Map(
     accountsSnap.docs
-      .map((d) => [d.id, classAccessBlock(mapAccount(d) ?? { mode: "individual", status: "closed", advance: { status: "not_required" }, suspension: { active: false } })] as const)
-      .filter((entry): entry is readonly [string, "suspended" | "first_class_unpaid"] => entry[1] !== null),
+      .map((d) => {
+        if (revoked.has(String(d.get("courseId") ?? ""))) return [d.id, "revoked"] as const;
+        return [d.id, classAccessBlock(mapAccount(d) ?? { mode: "individual", status: "closed", advance: { status: "not_required" }, suspension: { active: false } })] as const;
+      })
+      .filter((entry): entry is readonly [string, keyof typeof CLASS_BLOCK_MESSAGES] => entry[1] !== null),
   );
   const cutoff = nowMs - RECENT_DAYS * 24 * 60 * 60 * 1000;
   const records = snapshot.docs

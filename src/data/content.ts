@@ -43,7 +43,7 @@ export const features: Feature[] = [
     icon: Users,
     title: "Small Batches",
     description:
-      "Batches of up to five students, so every student receives individual attention and correction.",
+      "Small batches, so every student receives individual attention and correction.",
   },
   {
     icon: CalendarDays,
@@ -68,7 +68,7 @@ export const features: Feature[] = [
 /** How classes are run (shown under the course list). Class format only: no course data, no fixed timings. */
 export const CLASS_DETAILS: readonly string[] = [
   "Live online class on Google Meet, 1 hour, once a week",
-  "Small batches of up to 5 students",
+  "Small batches — see each course for live batch timings and seats left",
   "Class recordings shared privately with each student",
   "Notations, lyrics and interactive self-learning widgets on your personal student dashboard",
 ];
@@ -105,7 +105,7 @@ export const learningModes: Feature[] = [
   {
     icon: Users,
     title: "Batch or Individual",
-    description: "Small batches of up to five students, or one-to-one individual classes.",
+    description: "Small batches, or one-to-one individual classes.",
   },
   {
     icon: Music,

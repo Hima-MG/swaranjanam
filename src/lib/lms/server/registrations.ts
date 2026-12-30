@@ -1,6 +1,6 @@
 import "server-only";
 
-import { FieldValue, Timestamp, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentData, type DocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 
 import type { SessionUser } from "@/lib/auth/session";
 import { getPublishedCourseBySlug } from "@/lib/catalog/server";
@@ -358,13 +358,26 @@ export interface RegistrationDetail {
   courseInDashboard: boolean;
 }
 
+/**
+ * The course a registration belongs to: by its stored course id, so a later change
+ * of the course's web address cannot orphan it; older records without an id use the slug.
+ */
+async function courseOfRegistration(registration: RegistrationRecord, tx?: Transaction): Promise<DocumentSnapshot | null> {
+  if (registration.courseId) {
+    const ref = col("courses").doc(registration.courseId);
+    const byId = await (tx ? tx.get(ref) : ref.get());
+    if (byId.exists) return byId;
+  }
+  const query = col("courses").where("slug", "==", registration.courseSlug).limit(1);
+  return (await (tx ? tx.get(query) : query.get())).docs[0] ?? null;
+}
+
 export async function getRegistrationDetail(user: SessionUser, id: string): Promise<RegistrationDetail | null> {
   assertTeacher(user);
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) return null;
   const registration = mapRegistration(await col("registrations").doc(id).get());
   if (!registration) return null;
-  const courseSnap = await col("courses").where("slug", "==", registration.courseSlug).limit(1).get();
-  const courseId = courseSnap.empty ? null : courseSnap.docs[0].id;
+  const courseId = (await courseOfRegistration(registration))?.id ?? null;
   const batchesSnap = courseId ? await col("batches").where("courseId", "==", courseId).get() : null;
   const batches = (batchesSnap?.docs ?? [])
     .map(mapBatch)
@@ -452,8 +465,8 @@ export async function confirmIndividualSchedule(user: SessionUser, id: unknown, 
     if (registration.status !== "paid") {
       throw new AccessError(registration.status === "pending_payment" ? "The initial payment has not been verified yet." : "This registration has already been scheduled.");
     }
-    const courseSnap = await tx.get(col("courses").where("slug", "==", registration.courseSlug).limit(1));
-    const course = courseSnap.empty ? null : mapCourse(courseSnap.docs[0]);
+    const courseSnap = await courseOfRegistration(registration, tx);
+    const course = courseSnap ? mapCourse(courseSnap) : null;
     if (!course) throw new AccessError("Create this course in the dashboard (same web address) before confirming the schedule.");
     await assertLegacyDuesClearedInTx(tx, registration.studentId);
     const enrollmentRef = col("enrollments").doc(enrollmentId(course.id, registration.studentId));

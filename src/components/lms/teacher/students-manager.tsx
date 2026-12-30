@@ -66,7 +66,7 @@ export function EnrollStudentForm({ courseId }: { courseId: string }) {
       <p className="text-xs text-muted-foreground">
         The student must already have registered on the website with this email.
       </p>
-      {error && <FormAlert tone="error">{error}</FormAlert>}
+      {error && <FormAlert tone="error">{fieldErrors.email ?? error}</FormAlert>}
       {success && <FormAlert tone="success">{success}</FormAlert>}
     </form>
   );

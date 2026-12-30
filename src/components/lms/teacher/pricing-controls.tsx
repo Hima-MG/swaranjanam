@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { installPublishedPlans, updatePaymentMethods, updatePricePlan } from "@/app/(account)/teacher/billing-actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,19 +15,6 @@ import { Modal } from "@/components/ui/modal";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PAIR_TYPE_LABELS, PAIR_TYPES, PLAN_STATUS_LABELS, PLAN_STATUSES, type PricePlan } from "@/lib/lms/billing";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/lms/types";
-
-function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-sm font-medium text-brown">
-        {label}
-      </Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
 
 /** 160000 → "1600", 249950 → "2499.50" (for editing). */
 function rupeesInput(minor: number | null): string {

@@ -20,7 +20,8 @@ rules_version = '2';
 //                                        Teachers read any; a student may read only a
 //                                        PUBLISHED material of a batch they are an ACTIVE
 //                                        member of (batchMembers/{batchId}_{uid}), and not
-//                                        while that course's billing is suspended. Files are
+//                                        while that course's enrolment is revoked or its
+//                                        billing is suspended. Files are
 //                                        Cloudinary "authenticated" assets: records hold no
 //                                        URL; the server signs one per authorised view.
 //   notifications/{n_<hash>}             a student's in-app notifications (userId). Only the
@@ -75,6 +76,12 @@ service cloud.firestore {
     function suspendedAccount(courseId, mode) {
       let path = /databases/$(database)/documents/billingAccounts/$("ba_" + request.auth.uid + "_" + courseId + "_" + mode);
       return exists(path) && get(path).data.get("suspension", {}).get("active", false) == true;
+    }
+
+    // Revoking an enrolment keeps the batch membership (it is reversible), so batch reads check it too.
+    function revokedEnrollment(courseId) {
+      let path = /databases/$(database)/documents/enrollments/$(courseId + "_" + request.auth.uid);
+      return exists(path) && get(path).data.status == "revoked";
     }
 
     function enrolledIn(courseId) {
@@ -142,6 +149,7 @@ service cloud.firestore {
       allow get: if isTeacher()
         || (resource.data.status == "published"
             && activeBatchMember(resource.data.batchId)
+            && !revokedEnrollment(resource.data.courseId)
             && !suspendedAccount(resource.data.courseId, "batch")
             && !suspendedAccount(resource.data.courseId, "individual"));
       allow list: if false;

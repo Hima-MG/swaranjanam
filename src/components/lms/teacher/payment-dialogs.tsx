@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { recordPayment, updateEnrollmentFee, updatePaymentStatus } from "@/app/(account)/teacher/payment-actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,19 +23,6 @@ import {
   type PaymentRecord,
   type PaymentStatus,
 } from "@/lib/lms/types";
-
-function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-sm font-medium text-brown">
-        {label}
-      </Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
 
 function todayInIndia() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });

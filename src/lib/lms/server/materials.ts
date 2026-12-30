@@ -13,7 +13,8 @@ import {
   type MaterialType,
   type MaterialView,
 } from "@/lib/lms/materials";
-import { AccessError, isBillingSuspended } from "@/lib/lms/server/access";
+import { CLASS_BLOCK_MESSAGES } from "@/lib/lms/class-billing";
+import { AccessError, isBillingSuspended, revokedCourseIds } from "@/lib/lms/server/access";
 import { mapBatch, mapMember, type BatchMemberRecord, type BatchRecord } from "@/lib/lms/server/batches";
 import { col, db, toIso } from "@/lib/lms/server/db";
 import { isValidId } from "@/lib/lms/validation";
@@ -26,7 +27,8 @@ import { deleteAsset, signedDeliveryUrl, type VerifiedAsset } from "@/lib/media/
 //     materials of any batch; canManageBatch() is the single place to narrow
 //     that to a batch's assigned teacher if per-teacher roles are introduced;
 //   * a student reads only PUBLISHED materials of batches they are an ACTIVE
-//     member of, and nothing while that course's billing is suspended;
+//     member of, and nothing while that course's enrolment is revoked or its
+//     billing is suspended;
 //   * uploaded files are Cloudinary "authenticated" assets: the stored record
 //     holds no URL, and a signed delivery URL is generated per authorised view.
 
@@ -120,7 +122,7 @@ export interface StudentBatchLearning {
   courseId: string;
   courseTitle: string;
   teacherName: string;
-  /** Set when access is paused (billing suspended); materials are then empty. */
+  /** Set when access is paused (billing suspended or enrolment revoked); materials are then empty. */
   blockedReason: string | null;
   materials: MaterialView[];
 }
@@ -131,10 +133,12 @@ export async function getOwnLearning(user: SessionUser): Promise<StudentBatchLea
   const membersSnap = await col("batchMembers").where("studentId", "==", user.uid).get();
   const active = membersSnap.docs.map(mapMember).filter((m): m is BatchMemberRecord => m !== null && m.status === "active" && m.studentId === user.uid);
   if (active.length === 0) return [];
-  const batches = (await db().getAll(...active.map((m) => col("batches").doc(m.batchId)))).map(mapBatch).filter((b): b is BatchRecord => b !== null);
+  const [batchSnaps, revoked] = await Promise.all([db().getAll(...active.map((m) => col("batches").doc(m.batchId))), revokedCourseIds(user.uid)]);
+  const batches = batchSnaps.map(mapBatch).filter((b): b is BatchRecord => b !== null);
   return Promise.all(
     batches.map(async (b) => {
       const base = { batchId: b.id, batchName: b.name, courseId: b.courseId, courseTitle: b.courseTitle, teacherName: b.teacherName };
+      if (revoked.has(b.courseId)) return { ...base, blockedReason: CLASS_BLOCK_MESSAGES.revoked, materials: [] };
       if (await isBillingSuspended(user.uid, b.courseId)) {
         return { ...base, blockedReason: "Learning materials are paused until your overdue fee is paid.", materials: [] };
       }

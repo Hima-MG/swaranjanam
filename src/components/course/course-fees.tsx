@@ -52,7 +52,7 @@ interface FeeOption {
 export function feeOptions(fee: PublicCourseFees): FeeOption[] {
   return [
     ...(fee.batchMinor !== null
-      ? [{ key: "batch", icon: Users, title: "Batch class", amountMinor: fee.batchMinor, unit: "per class, per student", note: "Small batches of up to 5 students" }]
+      ? [{ key: "batch", icon: Users, title: "Batch class", amountMinor: fee.batchMinor, unit: "per class, per student", note: "Small group batches" }]
       : []),
     ...(fee.individualMinor !== null
       ? [{ key: "individual", icon: User, title: "Individual class", amountMinor: fee.individualMinor, unit: "per session", note: "One-to-one with the teacher" }]

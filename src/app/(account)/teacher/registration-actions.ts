@@ -1,7 +1,8 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 
+import { BATCHES_TAG } from "@/lib/catalog/batches";
 import { requireActionUser, runAction } from "@/lib/lms/server/access";
 import { writeAudit } from "@/lib/lms/server/audit";
 import { assignRegistrationToBatch, confirmIndividualSchedule, updateIndividualSchedule } from "@/lib/lms/server/registrations";
@@ -24,6 +25,8 @@ export async function assignToBatch(registrationId: unknown, batchId: unknown): 
       summary: `Assigned registration ${String(registrationId)} to batch "${result.batchName}"`,
     });
     await notifyBatchAssigned({ studentId: result.studentId, batchId: String(batchId) });
+    // A seat was taken: the public batch timings show the new count straight away.
+    updateTag(BATCHES_TAG);
     refresh();
     return null;
   });
