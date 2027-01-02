@@ -10,6 +10,7 @@ export async function cookies() {
     },
   };
 }
+// Request headers a test wants the action to see: globalThis.__testHeaders ({ name: value }).
 export async function headers() {
-  return new Headers();
+  return new Headers(globalThis.__testHeaders ?? {});
 }

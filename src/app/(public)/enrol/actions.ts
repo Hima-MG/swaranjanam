@@ -8,6 +8,7 @@ import { AccessError, runAction } from "@/lib/lms/server/access";
 import { writeAudit } from "@/lib/lms/server/audit";
 import { confirmGuestCheckoutPayment, createOrderForGuest, recoverGuestPayment, type CheckoutOrder, type ConfirmedCheckout, type RecoveredPayment } from "@/lib/lms/server/gateway";
 import { saveGuestRegistration } from "@/lib/lms/server/guest-enrolment";
+import { assertGuestRegistrationAllowed } from "@/lib/lms/server/rate-limit";
 import { guestCookieName, parseGuestCookie } from "@/lib/lms/guest-cookie";
 import type { ActionResult } from "@/lib/lms/types";
 import { GatewayConfigError } from "@/lib/payments/razorpay";
@@ -37,6 +38,7 @@ export async function saveGuestRegistrationAction(
 ): Promise<ActionResult<{ registrationId: string; initialAmountMinor: number }>> {
   return runAction("saveGuestRegistration", async () => {
     await assertSignedOut();
+    await assertGuestRegistrationAllowed(details);
     const current = await readCookie(slug);
     // The academy assigns batches: a batch id in the request is never accepted.
     const result = await saveGuestRegistration({ slug, mode, details: { ...details, preferredBatchId: null } }, current?.token ?? null);
