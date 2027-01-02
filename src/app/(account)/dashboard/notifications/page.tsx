@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { NotificationHistory } from "@/app/(account)/dashboard/notifications/notification-history";
-import { requireRole } from "@/lib/auth/session";
+import { requireEnrolledStudent } from "@/lib/lms/server/student-access";
 
 export const metadata: Metadata = { title: "Notifications" };
 
 async function Guarded() {
   // Server-side guard; the list itself is read through the student's own session.
-  await requireRole("student", "/dashboard/notifications");
+  await requireEnrolledStudent("/dashboard/notifications", { allowSuspended: true });
   return <NotificationHistory />;
 }
 

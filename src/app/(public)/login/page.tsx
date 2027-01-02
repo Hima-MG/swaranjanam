@@ -12,7 +12,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      description="Sign in to continue your lessons and practice."
+      description="Sign in to continue your lessons and practice. Student access is available after the academy has verified your enrolment."
       footer={{ text: "New to Swaraanjanam?", linkLabel: "Create an account", href: "/register" }}
     >
       <LoginForm />

@@ -5,6 +5,7 @@ import { refresh, updateTag } from "next/cache";
 
 import { AccessError, getActiveEnrollment, requireActionUser, runAction } from "@/lib/lms/server/access";
 import { col, db } from "@/lib/lms/server/db";
+import { requireEnrolledActionUser } from "@/lib/lms/server/student-access";
 import { mapTestimonial, TESTIMONIALS_TAG } from "@/lib/lms/server/testimonials";
 import { parseTestimonialInput, publicNameFor, TESTIMONIAL_LIMITS } from "@/lib/lms/testimonials";
 import type { ActionResult } from "@/lib/lms/types";
@@ -26,7 +27,7 @@ export interface TestimonialInput {
 
 export async function submitTestimonial(input: TestimonialInput): Promise<ActionResult<{ id: string }>> {
   return runAction("submitTestimonial", async () => {
-    const user = await requireActionUser("student");
+    const user = await requireEnrolledActionUser();
     const { value, errors } = parseTestimonialInput(input as unknown as Record<string, unknown>);
     if (!value) throw new AccessError("Please fix the highlighted fields.", errors);
 
@@ -73,7 +74,7 @@ export async function submitTestimonial(input: TestimonialInput): Promise<Action
 /** The student withdraws their own testimonial and consent. It is removed from the public site immediately. */
 export async function withdrawTestimonial(testimonialId: unknown): Promise<ActionResult> {
   return runAction("withdrawTestimonial", async () => {
-    const user = await requireActionUser("student");
+    const user = await requireActionUser("student"); // any student account: consent can be withdrawn after leaving too
     if (!isValidId(testimonialId)) throw new AccessError("That testimonial could not be found.");
     const ref = col("testimonials").doc(testimonialId);
     await db().runTransaction(async (tx) => {

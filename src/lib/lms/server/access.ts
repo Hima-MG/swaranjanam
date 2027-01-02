@@ -73,14 +73,15 @@ export async function getActiveEnrollment(studentId: string, courseId: string): 
 }
 
 /**
- * Courses whose enrolment the academy has explicitly REVOKED for this student.
- * Batch membership and billing are deliberately kept on revocation (so access can
- * be restored), so every batch, class and material read must check this as well.
- * A course with no enrolment record is not "revoked".
+ * Why the student's enrolment does not open a course's batch content, or null
+ * when it does. Batch membership and billing are deliberately kept on revocation
+ * (so access can be restored), so every batch, class and material read must check
+ * this as well. Fails closed: no enrolment record, or an unknown status, is a block.
  */
-export async function revokedCourseIds(studentId: string): Promise<Set<string>> {
+export async function enrolmentBlocks(studentId: string): Promise<(courseId: string) => "revoked" | "not_enrolled" | null> {
   const snapshot = await col("enrollments").where("studentId", "==", studentId).get();
-  return new Set(snapshot.docs.filter((d) => d.get("status") === "revoked").map((d) => String(d.get("courseId") ?? "")));
+  const status = new Map(snapshot.docs.map((d) => [String(d.get("courseId") ?? ""), d.get("status")]));
+  return (courseId) => (status.get(courseId) === "active" ? null : status.get(courseId) === "revoked" ? "revoked" : "not_enrolled");
 }
 
 /**

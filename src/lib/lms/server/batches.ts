@@ -18,7 +18,7 @@ import {
 import { toStudentView, type LiveClassRecord, type StudentClassView } from "@/lib/lms/classes";
 import { batchCapacityOf, DEFAULT_BATCH_CAPACITY } from "@/lib/lms/course-pricing";
 import { scheduleLabel, schedulesConflict, WEEKDAYS, type Weekday, type WeeklySchedule } from "@/lib/lms/registration";
-import { AccessError, revokedCourseIds } from "@/lib/lms/server/access";
+import { AccessError, enrolmentBlocks } from "@/lib/lms/server/access";
 import { assertLegacyDuesClearedInTx, courseRateInTx, enforceOverdueForStudent, initialAgreedRates, mapAccount } from "@/lib/lms/server/class-billing";
 import { mapLiveClass } from "@/lib/lms/server/classes";
 import { col, db, mapEnrollment, toIso } from "@/lib/lms/server/db";
@@ -208,7 +208,7 @@ export async function addMemberTx(actor: SessionUser, batchId: string, student: 
     const registration = registrationSnap?.exists ? registrationSnap.data()! : null;
     if (registrationRef) {
       if (!registration || registration.studentId !== student.uid) throw new AccessError("That registration could not be found.");
-      if (registration.kind === "special") throw new AccessError("This is a Special Programme registration: it is confirmed by its payment and is not placed in a batch.");
+      if (registration.kind === "special") throw new AccessError("This is a Special Programme registration: it is not placed in a batch.");
       if (registration.mode !== "batch") throw new AccessError("This is an individual-class registration. Individual students are scheduled one-to-one, not assigned to a batch.");
       if (registration.status !== "paid") {
         throw new AccessError(registration.status === "pending_payment" ? "The initial payment has not been verified yet." : "This registration has already been placed.");
@@ -665,12 +665,12 @@ export async function getOwnBatches(user: SessionUser) {
   if (active.length === 0) return [];
   // An invoice past its payment deadline suspends access now, not only at the next scheduled run.
   await enforceOverdueForStudent(user.uid);
-  const batches = (await db().getAll(...active.map((m) => col("batches").doc(m.batchId)))).map(mapBatch).filter((b): b is BatchRecord => b !== null);
+  const batches = (await db().getAll(...active.map((m) => col("batches").doc(m.batchId)))).map(mapBatch).filter((b): b is BatchRecord => b !== null && b.status === "active");
   const nowMs = Date.now();
-  const [classesSnap, accounts, revoked] = await Promise.all([
+  const [classesSnap, accounts, enrolmentBlock] = await Promise.all([
     col("liveClasses").where("studentId", "==", user.uid).get(),
     db().getAll(...active.map((m) => col("billingAccounts").doc(m.accountId))),
-    revokedCourseIds(user.uid),
+    enrolmentBlocks(user.uid),
   ]);
   const blockByBatch = new Map(
     active.map((m, i) => {
@@ -680,8 +680,8 @@ export async function getOwnBatches(user: SessionUser) {
   );
   const own = classesSnap.docs.map(mapLiveClass).filter((c): c is LiveClassRecord => c !== null && c.studentId === user.uid);
   return batches.map((b) => {
-    // Enrolment revoked, unpaid invoice past its due date, or first-class payment not verified: no Meet link or join buttons (reversible).
-    const block = revoked.has(b.courseId) ? ("revoked" as const) : (blockByBatch.get(b.id) ?? null);
+    // No active enrolment, unpaid invoice past its due date, or first-class payment not verified: no Meet link or join buttons (reversible).
+    const block = enrolmentBlock(b.courseId) ?? blockByBatch.get(b.id) ?? null;
     return {
       id: b.id,
       name: b.name,

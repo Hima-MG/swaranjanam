@@ -16,7 +16,7 @@ import { PROGRAMME_TYPE_LABELS } from "@/lib/lms/programme";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { LoadingState } from "@/components/ui/loading-state";
-import { requireRole } from "@/lib/auth/session";
+import { requireEnrolledStudent } from "@/lib/lms/server/student-access";
 import { listOwnCourseRecordings } from "@/lib/lms/server/recordings";
 import { getStudentCourse } from "@/lib/lms/server/student";
 
@@ -29,7 +29,7 @@ type Params = PageProps<"/dashboard/courses/[courseId]">["params"];
 
 async function StudentCourse({ params }: { params: Params }) {
   const { courseId } = await params;
-  const user = await requireRole("student", `/dashboard/courses/${courseId}`);
+  const user = await requireEnrolledStudent(`/dashboard/courses/${courseId}`);
   // Enrollment and publication are verified before any content is returned.
   const data = await getStudentCourse(user, courseId);
   if (!data) notFound();
@@ -38,7 +38,7 @@ async function StudentCourse({ params }: { params: Params }) {
     data.course.programme ? Promise.resolve(null) : listOwnCourseRecordings(user, data.course.id),
   ]);
   const { course, outline, progress, nextLessonId } = data;
-  // Special Programme: access (active enrolment from the verified full payment) was checked by getStudentCourse.
+  // Special Programme: access (active enrolment confirmed by the academy) was checked by getStudentCourse.
   const programme = course.programme;
 
   return (

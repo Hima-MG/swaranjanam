@@ -129,12 +129,14 @@ describe("announcements", () => {
     assert.equal((await mine(other)).length, 0);
   });
 
-  test("academy-wide announcement reaches every student", async () => {
-    const uid = await student(id("an-all"));
+  test("academy-wide announcement reaches every enrolled student once, and nobody else", async () => {
+    const [uid, notEnrolled] = [await student(id("an-all")), await student(id("an-none"))];
+    for (const c of [course, id("second-course")]) await db.collection("enrollments").doc(`${c}_${uid}`).set({ studentId: uid, courseId: c, status: "active" });
     const ref = db.collection("announcements").doc(id("ann-all"));
     await ref.set({ title: "Holiday", body: "…", courseId: null, published: true });
     await ev.notifyAnnouncementPublished(ref.id);
     assert.equal((await mine(uid, "announcement")).length, 1);
+    assert.equal((await mine(notEnrolled)).length, 0);
   });
 });
 

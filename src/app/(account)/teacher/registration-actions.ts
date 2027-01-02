@@ -5,9 +5,9 @@ import { refresh, updateTag } from "next/cache";
 import { BATCHES_TAG } from "@/lib/catalog/batches";
 import { requireActionUser, runAction } from "@/lib/lms/server/access";
 import { writeAudit } from "@/lib/lms/server/audit";
-import { assignRegistrationToBatch, confirmIndividualSchedule, updateIndividualSchedule } from "@/lib/lms/server/registrations";
+import { assignRegistrationToBatch, confirmIndividualSchedule, confirmProgrammeRegistration, updateIndividualSchedule } from "@/lib/lms/server/registrations";
 import type { ActionResult } from "@/lib/lms/types";
-import { notifyBatchAssigned, notifyIndividualSchedule } from "@/lib/notifications/events";
+import { notifyBatchAssigned, notifyIndividualSchedule, notifyProgrammeConfirmed } from "@/lib/notifications/events";
 
 // Teacher (academy administrator) actions on website registrations. All checks
 // run on the server inside transactions (lib/lms/server/registrations.ts and
@@ -27,6 +27,23 @@ export async function assignToBatch(registrationId: unknown, batchId: unknown): 
     await notifyBatchAssigned({ studentId: result.studentId, batchId: String(batchId) });
     // A seat was taken: the public batch timings show the new count straight away.
     updateTag(BATCHES_TAG);
+    refresh();
+    return null;
+  });
+}
+
+/** Special Programme: the academy verifies the paid registration, which opens the programme to the student. */
+export async function confirmProgramme(registrationId: unknown): Promise<ActionResult> {
+  return runAction("confirmProgramme", async () => {
+    const user = await requireActionUser("teacher");
+    const result = await confirmProgrammeRegistration(user, registrationId);
+    await writeAudit(user, {
+      action: "registration.confirm",
+      targetType: "registration",
+      targetId: String(registrationId),
+      summary: `Confirmed programme registration ${String(registrationId)} for "${result.courseTitle}"`,
+    });
+    await notifyProgrammeConfirmed(String(registrationId));
     refresh();
     return null;
   });

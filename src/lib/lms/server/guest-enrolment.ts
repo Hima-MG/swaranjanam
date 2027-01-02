@@ -11,16 +11,13 @@ import { getAdminAuth } from "@/lib/firebase/admin";
 import { ENROLMENT_TYPE_LABELS, isSharedEnrolment, istToday, learnerNamesLabel, parseRegistrationDetails, type RegistrationStatus } from "@/lib/lms/registration";
 import { AccessError } from "@/lib/lms/server/access";
 import { col, db } from "@/lib/lms/server/db";
-import { grantProgrammeAccess } from "@/lib/lms/server/class-billing";
 import { syncRegistrationAfterPayment } from "@/lib/lms/server/batches";
 import {
   assertProgrammePlace,
-  autoAssignBatchAfterPayment,
   mapRegistration,
   openCourseForRegistration,
   priceEnrolment,
   registrationPricingFields,
-  validatedPreferredBatchId,
   type RegistrationRecord,
 } from "@/lib/lms/server/registrations";
 
@@ -103,12 +100,12 @@ export async function saveGuestRegistration(
   const course = await openCourseForRegistration(input.slug);
   // Server-side price (never from the browser): the course's rate, or the fixed Learn Together rates.
   const priced = priceEnrolment(course, input?.mode);
-  const { value: parsed, errors } = parseRegistrationDetails((input?.details ?? {}) as Record<string, unknown>, istToday(nowIso), {
+  // The academy assigns batches: a batch id in the request is never accepted.
+  const { value: details, errors } = parseRegistrationDetails({ ...((input?.details ?? {}) as Record<string, unknown>), preferredBatchId: null }, istToday(nowIso), {
     shared: isSharedEnrolment(priced.enrolmentType),
     fixedSchedule: priced.special,
   });
-  if (!parsed) throw new AccessError("Please fix the highlighted fields.", errors);
-  const details = { ...parsed, preferredBatchId: await validatedPreferredBatchId(course, priced, parsed.preferredBatchId) };
+  if (!details) throw new AccessError("Please fix the highlighted fields.", errors);
   const id = guestRegistrationId(details.email, course.slug);
   const ref = col("registrations").doc(id);
   if (priced.special) await assertProgrammePlace(course, id);
@@ -251,10 +248,6 @@ async function linkRegistrationTo(ref: FirebaseFirestore.DocumentReference, uid:
     if (fresh.get("studentId")) return false;
     const owned = await readPaymentDocs(tx, str(fresh.get("paymentId")));
     for (const doc of owned) tx.update(doc, { studentId: uid, learnerIds: [uid] });
-    // Special Programme: the payment was verified before linking, so access starts now.
-    if (fresh.get("kind") === "special" && fresh.get("status") === "paid") {
-      grantProgrammeAccess(tx, { courseId: String(fresh.get("courseId") ?? ""), studentId: uid, registrationId: ref.id, by: SYSTEM.uid });
-    }
     tx.update(ref, {
       studentId: uid,
       linkPending: false,
@@ -264,11 +257,8 @@ async function linkRegistrationTo(ref: FirebaseFirestore.DocumentReference, uid:
     });
     return true;
   });
-  // The guest's chosen batch (if any) is only tried now: studentId exists from this point on.
-  if (linked) {
-    await autoAssignBatchAfterPayment(ref.id);
-    await syncRegistrationAfterPayment(ref.id);
-  }
+  // Linking never enrols anyone or places them in a batch: the academy does that.
+  if (linked) await syncRegistrationAfterPayment(ref.id);
   return linked;
 }
 

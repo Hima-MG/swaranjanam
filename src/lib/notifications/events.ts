@@ -128,10 +128,10 @@ export async function notifyVerifiedPayment(paymentDocId: string, via: "online" 
           eventKey: `registration-completed:${registration.id}`,
           userId: studentId,
           emailTo,
-          type: special ? "registration_confirmed" : "registration_completed",
-          title: special ? "Registration confirmed" : "Registration complete",
+          type: "registration_completed",
+          title: "Registration complete",
           message: special
-            ? `Your registration for ${registration.courseTitle} is confirmed. Your programme is now on your dashboard.`
+            ? `Your registration for ${registration.courseTitle} is complete. The academy will confirm your place soon.`
             : `Your registration for ${registration.courseTitle} is complete. The academy will confirm your ${registration.mode === "batch" ? "batch" : "class schedule"} soon.`,
           relatedRecordId: registration.id,
           link: "/dashboard",
@@ -147,7 +147,7 @@ export async function notifyVerifiedPayment(paymentDocId: string, via: "online" 
               ["Payment status", `Paid (verified) — ${amount}`],
             ],
             outro: special
-              ? ["Next steps: sign in to your student dashboard to access your programme."]
+              ? ["Next steps: the academy will confirm your place. The programme then opens on your student dashboard, and we will let you know."]
               : [
                   registration.mode === "batch"
                     ? "Next steps: the academy will assign you to a suitable batch based on teacher availability and your preferred days and times."
@@ -620,15 +620,41 @@ export async function notifySubmissionReviewed(submissionId: string): Promise<vo
   });
 }
 
-/** A published announcement: its course's actively enrolled students, or every student. */
+/** The academy confirmed a paid Special Programme registration: the programme is now open to the student. */
+export async function notifyProgrammeConfirmed(registrationId: string): Promise<void> {
+  await guarded("programme confirmed", async () => {
+    const r = mapRegistration(await col("registrations").doc(registrationId).get());
+    if (!r || !r.studentId || !r.programmeConfirmed) return;
+    return notify({
+      eventKey: `programme-confirmed:${registrationId}`,
+      userId: r.studentId,
+      type: "registration_confirmed",
+      title: "Registration confirmed",
+      message: `Your registration for ${r.courseTitle} is confirmed. Your programme is now on your dashboard.`,
+      relatedRecordId: registrationId,
+      link: "/dashboard",
+      email: {
+        subject: "Your Swaraanjanam Registration is Confirmed",
+        heading: "Your registration is confirmed",
+        intro: ["The academy has confirmed your place. Your programme is now open on your student dashboard."],
+        rows: [
+          ["Student", learnerName(r)],
+          ["Programme", r.courseTitle],
+        ],
+        cta: { label: "Open your dashboard", url: dashboardUrl() },
+      },
+    });
+  });
+}
+
+/** A published announcement: its course's actively enrolled students, or every actively enrolled student. */
 export async function notifyAnnouncementPublished(announcementId: string): Promise<void> {
   await guarded("announcement", async () => {
     const snap = await col("announcements").doc(announcementId).get();
     if (!snap.exists || snap.get("published") !== true) return;
     const courseId = typeof snap.get("courseId") === "string" && snap.get("courseId") ? String(snap.get("courseId")) : null;
-    const studentIds = courseId
-      ? (await col("enrollments").where("courseId", "==", courseId).get()).docs.filter((e) => e.get("status") === "active").map((e) => String(e.get("studentId") ?? ""))
-      : (await col("users").where("role", "==", "student").get()).docs.map((u) => u.id);
+    const enrolments = courseId ? col("enrollments").where("courseId", "==", courseId) : col("enrollments").where("status", "==", "active");
+    const studentIds = [...new Set((await enrolments.get()).docs.filter((e) => e.get("status") === "active").map((e) => String(e.get("studentId") ?? "")))];
     const title = String(snap.get("title") ?? "Academy announcement");
     return fanOut([...new Set(studentIds.filter(Boolean))], (studentId) =>
       notify({

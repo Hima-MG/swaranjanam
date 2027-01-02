@@ -10,7 +10,6 @@ import { PageHero } from "@/components/shared/page-hero";
 import { Badge } from "@/components/ui/badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Section } from "@/components/ui/section";
-import { requireRole } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { PACKAGE_TYPE_LABELS } from "@/lib/lms/billing";
@@ -20,6 +19,7 @@ import { onlinePaymentsStatus } from "@/lib/payments/razorpay";
 import { CLASS_STATUS_LABELS, formatClassTime } from "@/lib/lms/classes";
 import { getOwnBilling } from "@/lib/lms/server/billing";
 import { listOwnClasses, listOwnClassHistory } from "@/lib/lms/server/classes";
+import { requireEnrolledStudent } from "@/lib/lms/server/student-access";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/lms/types";
 
 export const metadata: Metadata = { title: "Packages & payments" };
@@ -27,8 +27,9 @@ export const metadata: Metadata = { title: "Packages & payments" };
 const PAYMENT_LABEL = { pending: "Awaiting verification", paid: "Received", failed: "Not received", refunded: "Refunded" } as const;
 
 async function StudentBilling() {
+  // A suspended student may open this page: paying here is what lifts the suspension.
   // Every reader below derives the student from this session; no ids come from the URL.
-  const user = await requireRole("student", "/dashboard/billing");
+  const user = await requireEnrolledStudent("/dashboard/billing", { allowSuspended: true });
   const [billing, upcoming, history, classBilling] = await Promise.all([
     getOwnBilling(user),
     listOwnClasses(user),

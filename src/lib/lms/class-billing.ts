@@ -505,10 +505,11 @@ export function classAccessBlock(account: { mode: BillingMode; status: string; a
   return null;
 }
 
-export const CLASS_BLOCK_MESSAGES: Record<"suspended" | "first_class_unpaid" | "revoked", string> = {
+export const CLASS_BLOCK_MESSAGES: Record<"suspended" | "first_class_unpaid" | "revoked" | "not_enrolled", string> = {
   suspended: "Access is paused because an invoice is unpaid after its payment deadline. It is restored once the payment is verified.",
   first_class_unpaid: "The class link opens once your initial enrolment payment has been verified.",
   revoked: "Your access to this course has been withdrawn. Please contact the academy if you think this is a mistake.",
+  not_enrolled: "This opens once the academy has confirmed your enrolment in this course.",
 };
 
 // --- Server-calculated amounts ---------------------------------------------------------------------------

@@ -211,7 +211,7 @@ describe("website enrolment journey", () => {
     assert.match(save, /initialAmountMinor: priced\.sessionMinor/);
     assert.doesNotMatch(save, /col\("payments"\)|gatewayOrders|createRazorpayOrder|status: "paid"|tx\.(set|create|update)\(accountRefs/);
     const teacher = read("src/app/(account)/teacher/registration-actions.ts");
-    assert.equal((teacher.match(/requireActionUser\("teacher"\)/g) ?? []).length, 3);
+    assert.equal((teacher.match(/requireActionUser\("teacher"\)/g) ?? []).length, 4);
   });
   test("checkout confirmation is a single implementation shared by the action (no parallel payment code)", () => {
     const action = read("src/app/(account)/dashboard/payment-actions.ts");

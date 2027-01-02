@@ -22,6 +22,7 @@ import { courseEnrolmentChoices } from "@/lib/lms/enrolment-options";
 import { guestCookieName, parseGuestCookie } from "@/lib/lms/guest-cookie";
 import { registrationStatusLabel, WEEKDAY_LABELS, WEEKDAYS } from "@/lib/lms/registration";
 import { readGuestRegistration } from "@/lib/lms/server/guest-enrolment";
+import { withProgrammeConfirmation } from "@/lib/lms/server/registrations";
 import { onlinePaymentsStatus } from "@/lib/payments/razorpay";
 
 export const metadata: Metadata = { title: "Enrol", robots: { index: false, follow: false } };
@@ -103,7 +104,7 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
     );
   }
 
-  const r = registration!;
+  const [r] = await withProgrammeConfirmation([registration!]);
   const d = r.details;
   const summary = (
     <dl className="flex flex-col text-sm">
@@ -139,7 +140,7 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
           {summary}
           {r.kind === "special" ? (
             <p className="text-sm text-muted-foreground">
-              This is the full programme fee, paid once. There is no first-class payment and no monthly invoice. Your registration is confirmed when the payment is verified.
+              This is the full programme fee, paid once. There is no first-class payment and no monthly invoice. The academy confirms your place after the payment is verified.
             </p>
           ) : (
           <p className="text-sm text-muted-foreground">
@@ -173,13 +174,13 @@ async function GuestEnrol({ params, searchParams }: { params: Params; searchPara
       <div role="status" className="flex items-start gap-3 rounded-2xl border border-gold/40 bg-gold-soft/40 p-5 text-sm text-brown">
         <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-maroon" aria-hidden="true" />
         <div className="flex flex-col gap-2">
-          <p className="font-semibold">{registrationStatusLabel(r.status, r.mode, r.kind)}</p>
+          <p className="font-semibold">{registrationStatusLabel(r.status, r.mode, r.kind, r.programmeConfirmed)}</p>
           <p>Your payment of {formatMoney(r.initialAmountMinor)} has been verified.</p>
           <p className="flex items-start gap-2">
             <Mail className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
               If <strong>{d.email}</strong> is new to us, you will receive an email with a secure link to set your password (the link expires). If you already
-              have an account, simply sign in with that email. Your enrolment appears on your dashboard.
+              have an account, simply sign in with that email. Student access opens once the academy has confirmed your enrolment.
             </span>
           </p>
           <Button asChild className="self-start">

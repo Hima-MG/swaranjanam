@@ -12,6 +12,7 @@ import { Container } from "@/components/ui/container";
 import { mainNav } from "@/config/site";
 import { ROLE_HOME } from "@/lib/auth/constants";
 import { getSession } from "@/lib/auth/session";
+import { hasActiveEnrollment } from "@/lib/lms/server/student-access";
 
 function GuestActions() {
   return (
@@ -38,7 +39,7 @@ async function AccountActions() {
   try {
     const user = await getSession(false);
     if (user) dashboardHref = ROLE_HOME[user.role];
-    student = user?.role === "student";
+    student = user?.role === "student" && (await hasActiveEnrollment(user.uid));
   } catch {
     // Misconfigured auth must never break public pages; show guest actions.
   }
@@ -46,7 +47,7 @@ async function AccountActions() {
 
   return (
     <>
-      {/* Students only: their own notifications (teachers have their own operations inbox). */}
+      {/* Enrolled students only: their own notifications (teachers have their own operations inbox). */}
       {student && <NotificationBell />}
       <Button asChild variant="ghost" className="hidden text-brown sm:inline-flex">
         <Link href={dashboardHref}>

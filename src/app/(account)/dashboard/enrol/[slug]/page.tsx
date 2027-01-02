@@ -52,7 +52,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 async function Enrol({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { slug } = await params;
   const { edit } = await searchParams;
-  // Sign-in (or registration) is required; login returns the student here.
+  // Sign-in (or registration) is required; login returns the student here. Deliberately open to
+  // students who are not enrolled yet: this is how they register. It shows no learning content.
   const user = await requireRole("student", `/dashboard/enrol/${encodeURIComponent(slug)}`);
   await claimGuestRegistrations(user);
   const result = await getPublishedCourseBySlug(slug);
@@ -137,7 +138,7 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
           {summary}
           {r.kind === "special" ? (
             <p className="text-sm text-muted-foreground">
-              This is the full programme fee, paid once. There is no first-class payment and no monthly invoice. Your registration is confirmed when the payment is verified.
+              This is the full programme fee, paid once. There is no first-class payment and no monthly invoice. The academy confirms your place after the payment is verified.
             </p>
           ) : (
           <p className="text-sm text-muted-foreground">
@@ -173,20 +174,22 @@ async function Enrol({ params, searchParams }: { params: Params; searchParams: S
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       {back}
       <Notice tone="success">
-        <p className="font-semibold">{registrationStatusLabel(r.status, r.mode, r.kind)}</p>
+        <p className="font-semibold">{registrationStatusLabel(r.status, r.mode, r.kind, r.programmeConfirmed)}</p>
         {r.status === "paid" && (
           <p>
             Your payment of {formatMoney(r.initialAmountMinor)}
             {r.paidAt ? ` was verified on ${formatDate(r.paidAt)}` : " is verified"}.{" "}
             {r.kind === "special"
-              ? "Your programme registration is confirmed. The programme appears under My courses on your dashboard."
+              ? r.programmeConfirmed
+                ? "Your programme registration is confirmed. The programme appears under My courses on your dashboard."
+                : "The academy will confirm your place. The programme opens on your dashboard once it is confirmed."
               : r.mode === "batch"
               ? "The academy will place you in a batch that suits your preferred days and times. Your class schedule appears on your dashboard once you are assigned."
               : "The academy will confirm your session schedule. It appears on your dashboard once confirmed."}
           </p>
         )}
         {r.status === "scheduled" && r.confirmedSchedule && <p>Your schedule: {r.confirmedSchedule}</p>}
-        {(r.status === "assigned" || r.status === "scheduled" || (r.kind === "special" && r.status === "paid")) && (
+        {(r.status === "assigned" || r.status === "scheduled" || r.programmeConfirmed) && (
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
               <Link href="/dashboard">My dashboard</Link>

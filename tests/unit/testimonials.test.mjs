@@ -140,7 +140,11 @@ describe("testimonial actions check the right session first", () => {
     const source = read("src/app/(account)/dashboard/testimonial-actions.ts");
     const parts = actions("src/app/(account)/dashboard/testimonial-actions.ts");
     assert.ok(parts.length > 0);
-    for (const part of parts) assert.match(part, /return runAction\("[A-Za-z]+", async \(\) => \{\s*const user = await requireActionUser\("student"\);/);
+    // Submitting needs an approved enrolment; withdrawing consent stays open to the author.
+    for (const part of parts) {
+      const guard = part.startsWith("withdrawTestimonial") ? 'requireActionUser\\("student"\\)' : "requireEnrolledActionUser\\(\\)";
+      assert.match(part, new RegExp(`return runAction\\("[A-Za-z]+", async \\(\\) => \\{\\s*const user = await ${guard};`));
+    }
     assert.match(source, /studentId: user\.uid/);
     assert.equal(/input\??\.studentId/.test(source), false);
     // Students have no path to approve or publish.
