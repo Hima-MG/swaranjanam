@@ -12,7 +12,7 @@ import { listOwnSubmissions } from "@/lib/lms/server/feedback";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { LoadingState } from "@/components/ui/loading-state";
-import { requireRole } from "@/lib/auth/session";
+import { requireEnrolledStudent } from "@/lib/lms/server/student-access";
 import { getStudentLesson } from "@/lib/lms/server/student";
 
 export const metadata: Metadata = { title: "Lesson" };
@@ -21,7 +21,7 @@ type Params = PageProps<"/dashboard/courses/[courseId]/lessons/[lessonId]">["par
 
 async function StudentLesson({ params }: { params: Params }) {
   const { courseId, lessonId } = await params;
-  const user = await requireRole("student", `/dashboard/courses/${courseId}/lessons/${lessonId}`);
+  const user = await requireEnrolledStudent(`/dashboard/courses/${courseId}/lessons/${lessonId}`);
   // Verifies an active enrollment in a published course before returning resources.
   const data = await getStudentLesson(user, courseId, lessonId);
   if (!data) notFound();

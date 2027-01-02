@@ -1,17 +1,18 @@
 "use server";
 
 import { getAdminAuth } from "@/lib/firebase/admin";
-import { requireActionUser, runAction } from "@/lib/lms/server/access";
+import { runAction } from "@/lib/lms/server/access";
+import { requireEnrolledActionUser } from "@/lib/lms/server/student-access";
 import type { ActionResult } from "@/lib/lms/types";
 import { listOwnNotifications, markAllNotificationsRead, markNotificationRead } from "@/lib/notifications/service";
 import type { NotificationView } from "@/lib/notifications/types";
 
-// Student notification bell. The session uid is the only identity used: a
+// Student notification bell (enrolled students; a suspended one still sees fee notices). The session uid is the only identity used: a
 // student can read and update only their own notifications (checked on the
 // server for every call; client SDK access is denied by the security rules).
 
 export async function getMyNotifications(): Promise<ActionResult<{ items: NotificationView[]; unreadCount: number }>> {
-  return runAction("getMyNotifications", async () => listOwnNotifications(await requireActionUser("student")));
+  return runAction("getMyNotifications", async () => listOwnNotifications(await requireEnrolledActionUser({ allowSuspended: true })));
 }
 
 /**
@@ -22,18 +23,18 @@ export async function getMyNotifications(): Promise<ActionResult<{ items: Notifi
  */
 export async function getMyRealtimeToken(): Promise<ActionResult<{ uid: string; token: string }>> {
   return runAction("getMyRealtimeToken", async () => {
-    const user = await requireActionUser("student");
+    const user = await requireEnrolledActionUser({ allowSuspended: true });
     return { uid: user.uid, token: await getAdminAuth().createCustomToken(user.uid) };
   });
 }
 
 export async function markMyNotificationRead(id: unknown): Promise<ActionResult> {
   return runAction("markMyNotificationRead", async () => {
-    await markNotificationRead(await requireActionUser("student"), id);
+    await markNotificationRead(await requireEnrolledActionUser({ allowSuspended: true }), id);
     return null;
   });
 }
 
 export async function markAllMyNotificationsRead(): Promise<ActionResult<{ updated: number }>> {
-  return runAction("markAllMyNotificationsRead", async () => ({ updated: await markAllNotificationsRead(await requireActionUser("student")) }));
+  return runAction("markAllMyNotificationsRead", async () => ({ updated: await markAllNotificationsRead(await requireEnrolledActionUser({ allowSuspended: true })) }));
 }

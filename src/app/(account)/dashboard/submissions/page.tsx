@@ -7,16 +7,16 @@ import { CourseSubmissionForm, SubmissionCard } from "@/components/lms/student/p
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { LoadingState } from "@/components/ui/loading-state";
-import { requireRole } from "@/lib/auth/session";
 import { listAllOwnSubmissions } from "@/lib/lms/server/feedback";
 import { getStudentOverview } from "@/lib/lms/server/student";
+import { requireEnrolledStudent } from "@/lib/lms/server/student-access";
 
 export const metadata: Metadata = { title: "My recordings" };
 
 type SearchParams = PageProps<"/dashboard/submissions">["searchParams"];
 
 async function Submissions({ searchParams }: { searchParams: SearchParams }) {
-  const user = await requireRole("student", "/dashboard/submissions");
+  const user = await requireEnrolledStudent("/dashboard/submissions");
   const { course: courseParam } = await searchParams;
   // Both bound to user.uid on the server: enrolled, published courses and own submissions only.
   const [overview, submissions] = await Promise.all([getStudentOverview(user), listAllOwnSubmissions(user)]);

@@ -36,7 +36,7 @@ async function Announcements() {
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant={a.published ? "gold" : "outline"}>{a.published ? "Visible" : "Draft"}</Badge>
                     {a.pinned && <Badge variant="maroon">Pinned</Badge>}
-                    <span>{a.courseId ? `Students of ${courseTitle.get(a.courseId) ?? "a deleted course"}` : "All students"}</span>
+                    <span>{a.courseId ? `Students of ${courseTitle.get(a.courseId) ?? "a deleted course"}` : "All enrolled students"}</span>
                     <span>· {a.createdByEmail ?? "Teacher"} · {formatDateTime(a.createdAt)}</span>
                   </div>
                 </div>
@@ -58,7 +58,7 @@ async function Announcements() {
 export default function TeacherAnnouncementsPage() {
   return (
     <>
-      <TeacherPageHeader title="Announcements" description="Messages for all students or for the students of one course." />
+      <TeacherPageHeader title="Announcements" description="Messages for all enrolled students or for the students of one course." />
       <Suspense fallback={<LoadingState label="Loading announcements…" />}>
         <Announcements />
       </Suspense>

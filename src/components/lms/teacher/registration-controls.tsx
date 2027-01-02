@@ -1,8 +1,8 @@
 "use client";
 
-import { CalendarCheck, UsersRound } from "lucide-react";
+import { CalendarCheck, UserCheck, UsersRound } from "lucide-react";
 
-import { assignToBatch, changeSchedule, confirmSchedule } from "@/app/(account)/teacher/registration-actions";
+import { assignToBatch, changeSchedule, confirmProgramme, confirmSchedule } from "@/app/(account)/teacher/registration-actions";
 import { FormAlert } from "@/components/forms/form-alert";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,21 @@ export function AssignBatchForm({ registrationId, batches, defaultBatchId }: { r
         Assign to batch
       </Button>
     </form>
+  );
+}
+
+/** Confirms a paid Special Programme registration: the student gets access only after this. */
+export function ConfirmProgrammeButton({ registrationId }: { registrationId: string }) {
+  const { pending, error, success, run } = useServerAction();
+  return (
+    <div className="flex flex-col gap-3">
+      {error && <FormAlert tone="error">{error}</FormAlert>}
+      {success && <FormAlert tone="success">{success}</FormAlert>}
+      <Button type="button" disabled={pending} className="self-start" onClick={() => run(() => confirmProgramme(registrationId), { success: "Registration confirmed. The student can now open the programme." })}>
+        {pending ? <Spinner className="size-4 text-cream" /> : <UserCheck data-icon="inline-start" />}
+        Confirm registration
+      </Button>
+    </div>
   );
 }
 

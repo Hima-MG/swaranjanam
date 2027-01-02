@@ -8,7 +8,6 @@ import { readReceiptContext, writeReceipt } from "@/lib/lms/server/billing";
 import { applyVerifiedPayment, evaluateSuspension, readPaymentTarget, type PaymentTarget } from "@/lib/lms/server/class-billing";
 import { provisionRegistrationAccount, readGuestRegistration } from "@/lib/lms/server/guest-enrolment";
 import { syncRegistrationAfterPayment } from "@/lib/lms/server/batches";
-import { autoAssignBatchAfterPayment } from "@/lib/lms/server/registrations";
 import { col, db, toIso } from "@/lib/lms/server/db";
 import { notifyPaymentFailed, notifyVerifiedPayment } from "@/lib/notifications/events";
 import type { PaymentRecord } from "@/lib/lms/types";
@@ -275,9 +274,7 @@ export async function processVerifiedGatewayPayment(input: VerifiedGatewayPaymen
       } catch (error) {
         console.error("[gateway] account provisioning will be retried:", (error as Error)?.message);
       }
-      // Signed-in students already have a studentId; a guest's new account was just linked above.
-      // A guest linked to an EXISTING account is handled when its owner signs in (claimGuestRegistrations).
-      await autoAssignBatchAfterPayment(result.registrationId);
+      // A payment never enrols a student or places them in a batch: the academy does that.
       // Already placed in a batch of this course: this payment is the first-class payment.
       await syncRegistrationAfterPayment(result.registrationId);
     }

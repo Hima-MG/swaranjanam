@@ -82,7 +82,7 @@ export function AnnouncementDialog({ courses, existing }: { courses: { id: strin
         <fieldset disabled={pending} className="flex flex-col gap-4">
           <Field id={`a-course-${id}`} label="Audience" error={e.courseId}>
             <NativeSelect id={`a-course-${id}`} name="courseId" defaultValue={existing?.courseId ?? ""}>
-              <option value="">All students</option>
+              <option value="">All enrolled students</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>Students of: {c.title}</option>
               ))}

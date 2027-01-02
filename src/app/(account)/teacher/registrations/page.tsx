@@ -142,7 +142,7 @@ async function Registrations({ searchParams }: { searchParams: SearchParams }) {
                   <td className="px-4 py-3">{isPaid(r) ? <Badge variant="gold">Verified</Badge> : <Badge variant="secondary">Not paid</Badge>}</td>
                   <td className="px-4 py-3 text-brown">{formatDate(r.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <Badge variant={r.status === "paid" && r.kind !== "special" ? "destructive" : "outline"}>{registrationStatusLabel(r.status, r.mode, r.kind)}</Badge>
+                    <Badge variant={r.status === "paid" && !r.programmeConfirmed ? "destructive" : "outline"}>{registrationStatusLabel(r.status, r.mode, r.kind, r.programmeConfirmed)}</Badge>
                     {r.guest && !r.studentId && isPaid(r) && <p className="mt-1 text-xs text-muted-foreground">Account not linked yet</p>}
                   </td>
                 </tr>

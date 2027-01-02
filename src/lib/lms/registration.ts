@@ -89,8 +89,8 @@ export const REGISTRATION_STATUSES = ["pending_payment", "paid", "assigned", "sc
 export type RegistrationStatus = (typeof REGISTRATION_STATUSES)[number];
 
 /** What the student and the academy see. */
-export function registrationStatusLabel(status: RegistrationStatus, mode: ClassType, kind: "regular" | "special" = "regular"): string {
-  if (kind === "special") return status === "paid" ? "Paid — Registration confirmed" : status === "pending_payment" ? "Awaiting full payment" : "Cancelled";
+export function registrationStatusLabel(status: RegistrationStatus, mode: ClassType, kind: "regular" | "special" = "regular", programmeConfirmed = false): string {
+  if (kind === "special") return status === "paid" ? (programmeConfirmed ? "Paid — Registration confirmed" : "Paid — Awaiting Academy Confirmation") : status === "pending_payment" ? "Awaiting full payment" : "Cancelled";
   switch (status) {
     case "pending_payment":
       return "Awaiting payment";
@@ -208,12 +208,9 @@ export interface RegistrationDetails {
   preferredDays: Weekday[];
   preferredTimes: TimeRange[];
   /**
-   * An actual batch the student chose from the course's live Batch Management
-   * list (never free text). When set, it stands in for preferredDays/Times —
-   * the server re-validates it is still an active batch of this course with
-   * room, and only places the student in it once the enrolment is paid
-   * (server/registrations.ts autoAssignBatchAfterPayment); the academy can
-   * still place the student in a different batch if it has since filled.
+   * Older registrations only: a batch the student asked for. New registrations
+   * always store null (the server discards it), and it never places anyone in
+   * a batch — only the academy assigns batches. Shown to the academy as a note.
    */
   preferredBatchId: string | null;
   notes: string;

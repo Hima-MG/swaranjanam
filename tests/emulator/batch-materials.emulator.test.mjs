@@ -113,6 +113,7 @@ before(async () => {
     [batchB, "Evening batch", studentB],
   ]) {
     await db.collection("batches").doc(batchId).set({ name, courseId: course, courseTitle: "Swara Foundation", teacherId: teacher.uid, teacherName: "teacher", schedule: "Mon 7am", status: "active", memberCount: 1 });
+    await db.collection("enrollments").doc(`${course}_${student.uid}`).set({ studentId: student.uid, courseId: course, status: "active" });
     await db.collection("batchMembers").doc(`${batchId}_${student.uid}`).set({ batchId, studentId: student.uid, courseId: course, studentName: "s", status: "active", accountId: `ba_${student.uid}_${course}_batch`, seats: 1 });
   }
 });

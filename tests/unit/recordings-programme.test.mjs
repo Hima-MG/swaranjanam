@@ -121,7 +121,8 @@ describe("Special Programme settings", () => {
   });
 
   test("status labels and fixed-schedule details (no preferred days/times for a programme)", () => {
-    assert.equal(registrationStatusLabel("paid", "batch", "special"), "Paid — Registration confirmed");
+    assert.equal(registrationStatusLabel("paid", "batch", "special"), "Paid — Awaiting Academy Confirmation", "a payment alone confirms nothing");
+    assert.equal(registrationStatusLabel("paid", "batch", "special", true), "Paid — Registration confirmed");
     assert.equal(registrationStatusLabel("paid", "batch"), "Paid — Awaiting Batch Assignment", "regular unchanged");
     const base = { fullName: "Anu", email: "anu@example.test", mobile: "+919847000000", age: "30", address: "Thrissur", preferredDays: [], preferredTimes: [] };
     assert.ok(parseRegistrationDetails(base, "2026-11-02").errors.preferredDays, "regular still needs preferences");

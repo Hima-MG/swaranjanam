@@ -311,7 +311,7 @@ describe("overdue invoice → next class blocked → restored after verified pay
     await ref.set({
       studentId: uid, title: "Next class", startAt: Timestamp.fromMillis(start), endAt: Timestamp.fromMillis(start + 3_600_000), timeZone: "Asia/Kolkata",
       date: new Date(start + 19_800_000).toISOString().slice(0, 10), startTime: "19:00", endTime: "20:00", meetUrl: "https://meet.google.com/abc-defg-hij",
-      status: "scheduled", attendance: null, packageId: null, batchId: batch ? id("b") : null, sessionKey: id(`join-${uid}`), billingAccountId: accountId,
+      status: "scheduled", attendance: null, packageId: null, batchId: batch ? id(`b-${uid}`) : null, sessionKey: id(`join-${uid}`), billingAccountId: accountId,
     });
   }
   const linkFor = async (uid) => (await listOwnClasses({ uid, email: null, name: uid, role: "student" })).classes.find((c) => c.id === id(`join-${uid}`));
@@ -1510,7 +1510,7 @@ describe("website registration + Razorpay Test Mode checkout (existing payment f
       return { registrationId, initialAmountMinor, order, paymentId, gateway };
     }
 
-    test("special full payment: the server prices the full fee (mode ignored); verified once → confirmed + course access; regular registrations are unchanged", async () => {
+    test("special full payment: the server prices the full fee (mode ignored); verified once → paid, and access only after the academy confirms; regular registrations are unchanged", async () => {
       const { registrationId, initialAmountMinor, order, paymentId, gateway } = await payProgramme("pg-1");
       assert.deepEqual([initialAmountMinor, order.amountMinor], [250_000, 250_000], "full programme fee, never a first-class amount");
       const { getStudentCourseAccess } = await import("@/lib/lms/server/access");
@@ -1519,8 +1519,24 @@ describe("website registration + Razorpay Test Mode checkout (existing payment f
       const r = await registration(registrationId);
       assert.deepEqual([r.kind, r.status, r.initialAmountMinor], ["special", "paid", 250_000]);
       const { registrationStatusLabel } = await import("@/lib/lms/registration");
-      assert.equal(registrationStatusLabel(r.status, r.mode, r.kind), "Paid — Registration confirmed");
-      assert.ok(await getStudentCourseAccess(student("pg-1"), progCourse), "access granted by the verified full payment");
+      assert.equal(registrationStatusLabel(r.status, r.mode, r.kind, r.programmeConfirmed), "Paid — Awaiting Academy Confirmation");
+      assert.equal(await getStudentCourseAccess(student("pg-1"), progCourse), null, "a verified payment alone opens nothing");
+      const { confirmProgrammeRegistration, getRegistrationDetail } = await regs();
+      await assert.rejects(confirmProgrammeRegistration(student("pg-1"), registrationId), /Only the academy/);
+      await confirmProgrammeRegistration(teacher, registrationId);
+      const confirmed = await registration(registrationId);
+      assert.deepEqual([confirmed.status, confirmed.programmeConfirmed], ["paid", true]);
+      assert.ok(await getStudentCourseAccess(student("pg-1"), progCourse), "access granted by the academy");
+      await assert.rejects(confirmProgrammeRegistration(teacher, registrationId), /already been confirmed/);
+      // A registration confirmed before confirmations were recorded (enrolment only) still counts as confirmed.
+      await db.collection("registrations").doc(registrationId).update({ programmeConfirmedAt: null });
+      assert.equal((await getRegistrationDetail(teacher, registrationId)).registration.programmeConfirmed, true);
+      // Confirming again can never undo a revocation.
+      const enrolment = db.collection("enrollments").doc(`${progCourse}_pg-1`);
+      await enrolment.update({ status: "revoked" });
+      await assert.rejects(confirmProgrammeRegistration(teacher, registrationId), /already been confirmed/);
+      assert.equal((await enrolment.get()).get("status"), "revoked");
+      await enrolment.update({ status: "active" });
       const pay = (await db.collection("payments").doc(`rzp_${paymentId}`).get()).data();
       assert.deepEqual([pay.amountMinor, pay.verified, pay.accountId], [250_000, true, null]);
       // A regular course still prices the first class (unchanged).

@@ -6,7 +6,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { col, mapEnrollment, toIso } from "@/lib/lms/server/db";
 import type { EnrollmentRecord } from "@/lib/lms/types";
 
-// Announcements to students. `courseId` null = every student; otherwise only
+// Announcements to students. `courseId` null = every enrolled student; otherwise only
 // students with ACTIVE access to that course see it.
 
 export interface AnnouncementRecord {
@@ -69,7 +69,7 @@ export async function listAnnouncementsForStudent(user: SessionUser, limit = 5) 
   );
   return snapshot.docs
     .map(mapAnnouncement)
-    .filter((a): a is AnnouncementRecord => a !== null && a.published && (a.courseId === null || activeCourses.has(a.courseId)))
+    .filter((a): a is AnnouncementRecord => a !== null && a.published && (a.courseId === null ? activeCourses.size > 0 : activeCourses.has(a.courseId)))
     .sort(newestFirst)
     .slice(0, limit)
     .map((a) => ({ id: a.id, title: a.title, titleMl: a.titleMl, body: a.body, bodyMl: a.bodyMl, pinned: a.pinned, createdAt: a.createdAt }));

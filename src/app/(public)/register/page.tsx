@@ -12,7 +12,7 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      description="Join Swaraanjanam and begin your Carnatic music journey."
+      description="Create an account to register for a course. Student access opens after the academy has verified your enrolment."
       footer={{ text: "Already have an account?", linkLabel: "Sign in", href: "/login" }}
     >
       <RegisterForm />

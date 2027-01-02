@@ -4,7 +4,7 @@ import type { DocumentData, DocumentReference, DocumentSnapshot, Transaction } f
 
 import type { SessionUser } from "@/lib/auth/session";
 import { CLASS_BLOCK_MESSAGES, classAccessBlock } from "@/lib/lms/class-billing";
-import { revokedCourseIds } from "@/lib/lms/server/access";
+import { enrolmentBlocks } from "@/lib/lms/server/access";
 import { enforceOverdueForStudent, mapAccount } from "@/lib/lms/server/class-billing";
 import { col, db, toIso } from "@/lib/lms/server/db";
 import {
@@ -192,21 +192,32 @@ export async function listOwnClasses(user: SessionUser): Promise<{ classes: Stud
   if (user.role !== "student") return { classes: [], nowMs };
   // An invoice past its payment deadline suspends access now, not only at the next scheduled run.
   await enforceOverdueForStudent(user.uid, nowMs);
-  const [snapshot, accountsSnap, revoked] = await Promise.all([
+  const [snapshot, accountsSnap, membersSnap, enrolmentBlock] = await Promise.all([
     col("liveClasses").where("studentId", "==", user.uid).get(),
     col("billingAccounts").where("studentId", "==", user.uid).get(),
-    revokedCourseIds(user.uid),
+    col("batchMembers").where("studentId", "==", user.uid).get(),
+    enrolmentBlocks(user.uid),
   ]);
   // Accounts (batch or individual) that may not join the next class: an invoice unpaid past its payment deadline
-  // (suspension), the first-class payment not yet verified, or the course enrolment revoked. No Meet links (reversible).
+  // (suspension), the first-class payment not yet verified, or no active course enrolment. No Meet links (reversible).
   const blockedAccounts = new Map(
     accountsSnap.docs
       .map((d) => {
-        if (revoked.has(String(d.get("courseId") ?? ""))) return [d.id, "revoked"] as const;
+        const enrolment = enrolmentBlock(String(d.get("courseId") ?? ""));
+        if (enrolment) return [d.id, enrolment] as const;
         return [d.id, classAccessBlock(mapAccount(d) ?? { mode: "individual", status: "closed", advance: { status: "not_required" }, suspension: { active: false } })] as const;
       })
       .filter((entry): entry is readonly [string, keyof typeof CLASS_BLOCK_MESSAGES] => entry[1] !== null),
   );
+  const ownAccounts = new Set(accountsSnap.docs.map((d) => d.id));
+  const ownBatches = new Set(membersSnap.docs.filter((d) => d.get("status") === "active").map((d) => String(d.get("batchId") ?? "")));
+  /** Class-billing classes only; a legacy package class (no account, no batch) is scheduled for this student alone. */
+  const blockFor = (c: LiveClassRecord): keyof typeof CLASS_BLOCK_MESSAGES | null => {
+    if (c.billingAccountId && !ownAccounts.has(c.billingAccountId)) return "not_enrolled";
+    // A batch the student is no longer (or never was) a member of: no link to a class still to come.
+    if (c.batchId && c.status === "scheduled" && !ownBatches.has(c.batchId)) return "not_enrolled";
+    return (c.billingAccountId && blockedAccounts.get(c.billingAccountId)) || null;
+  };
   const cutoff = nowMs - RECENT_DAYS * 24 * 60 * 60 * 1000;
   const records = snapshot.docs
     .map(mapLiveClass)
@@ -220,7 +231,7 @@ export async function listOwnClasses(user: SessionUser): Promise<{ classes: Stud
   const classes = records
     .map((c) => {
       const view = toStudentView(c, (c.createdBy && teacherName.get(c.createdBy)) || "Swaraanjanam Academy", nowMs);
-      const block = c.billingAccountId ? blockedAccounts.get(c.billingAccountId) : undefined;
+      const block = blockFor(c);
       return block ? { ...view, meetUrl: null, blockedReason: CLASS_BLOCK_MESSAGES[block] } : view;
     })
     .sort((a, b) => {

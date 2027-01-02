@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { RecordPaymentDialog } from "@/components/lms/teacher/payment-dialogs";
-import { AssignBatchForm, ConfirmScheduleForm } from "@/components/lms/teacher/registration-controls";
+import { AssignBatchForm, ConfirmProgrammeButton, ConfirmScheduleForm } from "@/components/lms/teacher/registration-controls";
 import { Badge } from "@/components/ui/badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { requireRole } from "@/lib/auth/session";
@@ -58,7 +58,7 @@ async function Registration({ params }: { params: Params }) {
             )}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Badge variant={r.status === "paid" ? "destructive" : "gold"}>{registrationStatusLabel(r.status, r.mode, r.kind)}</Badge>
+            <Badge variant={r.status === "paid" && !r.programmeConfirmed ? "destructive" : "gold"}>{registrationStatusLabel(r.status, r.mode, r.kind, r.programmeConfirmed)}</Badge>
             <Badge variant="outline">
               Initial payment {formatMoney(r.initialAmountMinor)}: {paid ? "verified" : "not paid"}
             </Badge>
@@ -155,6 +155,16 @@ async function Registration({ params }: { params: Params }) {
         </p>
       )}
 
+      {r.status === "paid" && r.kind === "special" && !r.programmeConfirmed && (
+        <section aria-labelledby="confirm" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
+          <h2 id="confirm" className="type-h3">
+            Confirm the registration
+          </h2>
+          <p className="text-sm text-muted-foreground">The full fee is verified. The student can open the programme only after you confirm the registration here.</p>
+          {r.studentId ? <ConfirmProgrammeButton registrationId={r.id} /> : <p className="text-sm text-muted-foreground">You can confirm once the student&apos;s account is linked.</p>}
+        </section>
+      )}
+
       {r.status === "paid" && r.kind !== "special" && (
         <section aria-labelledby="place" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <h2 id="place" className="type-h3">
@@ -188,7 +198,7 @@ async function Registration({ params }: { params: Params }) {
                   disabled: false,
                   label: `${b.name} — ${b.schedule || "no schedule"} — ${b.memberCount} learner${b.memberCount === 1 ? "" : "s"}${
                     b.id === d.preferredBatchId
-                      ? " — student's choice"
+                      ? " — student's earlier request"
                       : b.weekly && b.weekly.days.some((w) => d.preferredDays.includes(w))
                         ? " — matches preferred days"
                         : ""

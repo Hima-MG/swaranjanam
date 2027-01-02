@@ -34,7 +34,6 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Section } from "@/components/ui/section";
 import { getUserProfile } from "@/lib/auth/profile";
-import { requireRole } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { formatDate } from "@/lib/format-date";
 import { formatClassTime, formatIstClock } from "@/lib/lms/classes";
@@ -50,6 +49,7 @@ import { claimGuestRegistrations } from "@/lib/lms/server/guest-enrolment";
 import { getOwnLearning } from "@/lib/lms/server/materials";
 import { listOwnRegistrations } from "@/lib/lms/server/registrations";
 import { getStudentOverview } from "@/lib/lms/server/student";
+import { requireEnrolledStudent } from "@/lib/lms/server/student-access";
 import { getOwnTestimonials } from "@/lib/lms/server/testimonials";
 
 export const metadata: Metadata = { title: "My Dashboard" };
@@ -81,8 +81,9 @@ function ViewAll({ href, children }: { href: string; children: React.ReactNode }
 }
 
 async function StudentDashboard() {
-  // Server-side guard: signed-out visitors go to /login, teachers to /teacher.
-  const user = await requireRole("student", "/dashboard");
+  // Server-side guard: signed-out visitors go to /login, teachers to /teacher, and
+  // students without an academy-approved enrolment to /account-status.
+  const user = await requireEnrolledStudent("/dashboard");
   // Paid guest registrations made with this (verified) email are linked to the account now.
   await claimGuestRegistrations(user);
   // Every read below is bound to the signed-in student's uid in the data layer.
@@ -117,7 +118,7 @@ async function StudentDashboard() {
 
   // Enrolments: waiting ones (unpaid, or paid but no batch/schedule yet) are never shown as active learning.
   const openRegistrations = registrations.filter((r) => r.status !== "cancelled");
-  const waitingRegistrations = openRegistrations.filter((r) => r.status === "pending_payment" || (r.status === "paid" && r.kind !== "special"));
+  const waitingRegistrations = openRegistrations.filter((r) => r.status === "pending_payment" || (r.status === "paid" && !r.programmeConfirmed));
   const confirmedRegistrations = openRegistrations.filter((r) => !waitingRegistrations.includes(r));
 
   // Classes
@@ -698,7 +699,7 @@ function RegistrationRow({ r, uid, batchLine }: { r: Registration; uid: string; 
           {r.courseTitle} · {r.kind === "special" ? "Special Programme" : ENROLMENT_TYPE_LABELS[r.enrolmentType]}
           {r.learnerCount > 1 ? ` · ${learnerNamesLabel(r.details.learners.map((l) => l.fullName))}` : ""}
         </p>
-        <p className={r.status === "pending_payment" ? "text-destructive" : "text-muted-foreground"}>{registrationStatusLabel(r.status, r.mode, r.kind)}</p>
+        <p className={r.status === "pending_payment" ? "text-destructive" : "text-muted-foreground"}>{registrationStatusLabel(r.status, r.mode, r.kind, r.programmeConfirmed)}</p>
         <p className="text-xs text-muted-foreground">
           {r.kind === "special"
             ? `Programme fee ${formatMoney(r.initialAmountMinor)} (full payment)`

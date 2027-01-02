@@ -970,7 +970,7 @@ export async function readPaymentTarget(tx: Transaction, target: PaymentTarget):
 }
 
 /**
- * Active enrolment for a confirmed Special Programme registration (writes only; merge keeps
+ * Active enrolment for a Special Programme registration the academy has confirmed (writes only; merge keeps
  * any earlier enrolment history). Idempotent: repeating it changes nothing that matters.
  */
 export function grantProgrammeAccess(tx: Transaction, input: { courseId: string; studentId: string; registrationId: string; by: string }) {
@@ -1008,14 +1008,11 @@ export function applyVerifiedPayment(tx: Transaction, state: TargetState, paymen
       paidAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       history: FieldValue.arrayUnion(
-        entry(actor, state.registration.special ? "Full programme fee received (verified) — registration confirmed" : "Initial payment received (verified)"),
+        entry(actor, state.registration.special ? "Full programme fee received (verified)" : "Initial payment received (verified)"),
       ),
     });
-    // Special Programme: the verified full payment grants access at once (no billing account,
-    // no monthly invoice). A guest registration gets it when its account is linked.
-    if (state.registration.special && state.owner.studentId) {
-      grantProgrammeAccess(tx, { courseId: state.owner.courseId, studentId: state.owner.studentId, registrationId: state.registration.id, by: actor.uid });
-    }
+    // A payment never opens access by itself, also not for a Special Programme (no billing account,
+    // no monthly invoice): the academy confirms it (confirmProgrammeRegistration).
     return;
   }
   if (!state.account || !state.accountRef) throw new AccessError("The billing account for this payment could not be found.");

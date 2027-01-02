@@ -3,18 +3,20 @@ import { cookies } from "next/headers";
 import { NO_ROLE_MESSAGE, SESSION_COOKIE_NAME, signInDestination } from "@/lib/auth/constants";
 import { rejectCrossSiteRequest } from "@/lib/auth/csrf";
 import { authLog, describeError } from "@/lib/auth/diagnostics";
+import { studentDestination } from "@/lib/lms/student-access";
 
 // Firebase Admin is loaded inside the handlers (not at module top level): if
 // the Admin SDK cannot be loaded in a deployment, the failure is caught,
 // logged with its cause and answered with a clear 503 — instead of the whole
 // route crashing with an empty 500.
 async function loadAuthServer() {
-  const [session, profile, admin] = await Promise.all([
+  const [session, profile, admin, studentAccess] = await Promise.all([
     import("@/lib/auth/session"),
     import("@/lib/auth/profile"),
     import("@/lib/firebase/admin"),
+    import("@/lib/lms/server/student-access"),
   ]);
-  return { ...session, ...profile, ...admin };
+  return { ...session, ...profile, ...admin, ...studentAccess };
 }
 
 const cookieOptions = {
@@ -59,14 +61,16 @@ export async function POST(request: Request) {
     authLog("session.create", "admin-sdk-load-failed", describeError(error), "error");
     return unavailable();
   }
-  const { createSessionCookie, ensureUserProfile, recordSignIn, resolveSessionRole, SessionError, AdminConfigError } = server;
+  const { createSessionCookie, ensureUserProfile, recordSignIn, resolveSessionRole, getStudentAccess, SessionError, AdminConfigError } = server;
 
   let stage = "verify-token";
   try {
     const { cookie, expiresIn, decoded } = await createSessionCookie(body.idToken);
     authLog("session.create", "token-verified", { provider: decoded.firebase.sign_in_provider });
 
-    // First sign-in creates a student profile. The role is never read from the body.
+    // First sign-in creates a profile with the student ROLE. That is an account type, not an
+    // enrolment: it opens nothing until the academy activates one (getStudentAccess).
+    // The role is never read from the body.
     stage = "ensure-profile";
     await ensureUserProfile({
       uid: decoded.uid,
@@ -87,6 +91,11 @@ export async function POST(request: Request) {
 
     await recordSignIn(decoded.uid);
 
+    // The session only proves who this is. Without an approved enrolment it leads to the account
+    // status page, and every student page and action makes the same check again.
+    stage = "student-access";
+    const access = role === "student" ? await getStudentAccess({ uid: decoded.uid, role }) : null;
+
     stage = "set-cookie";
     (await cookies()).set(SESSION_COOKIE_NAME, cookie, {
       ...cookieOptions,
@@ -94,9 +103,10 @@ export async function POST(request: Request) {
     });
 
     // Only honour `next` when it points inside the user's own area.
-    const redirectTo = signInDestination(user.role, body.next);
+    const destination = signInDestination(user.role, body.next);
+    const redirectTo = access ? studentDestination(destination, access) : destination;
 
-    authLog("session.create", "ok", { role: user.role, redirectTo });
+    authLog("session.create", "ok", { role: user.role, access, redirectTo });
     return Response.json({ redirectTo, role: user.role });
   } catch (error) {
     if (error instanceof SessionError) {
