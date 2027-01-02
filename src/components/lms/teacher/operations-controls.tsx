@@ -11,10 +11,10 @@ import {
 } from "@/app/(account)/teacher/operations-actions";
 import { FormAlert } from "@/components/forms/form-alert";
 import { ConfirmDialog } from "@/components/lms/confirm-dialog";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/loading-state";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -29,16 +29,6 @@ export interface AnnouncementDraft {
   courseId: string | null;
   published: boolean;
   pinned: boolean;
-}
-
-function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-sm font-medium text-brown">{label}</Label>
-      {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
 }
 
 export function AnnouncementDialog({ courses, existing }: { courses: { id: string; title: string }[]; existing?: AnnouncementDraft }) {

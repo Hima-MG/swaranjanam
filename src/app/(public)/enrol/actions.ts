@@ -38,7 +38,8 @@ export async function saveGuestRegistrationAction(
   return runAction("saveGuestRegistration", async () => {
     await assertSignedOut();
     const current = await readCookie(slug);
-    const result = await saveGuestRegistration({ slug, mode, details }, current?.token ?? null);
+    // The academy assigns batches: a batch id in the request is never accepted.
+    const result = await saveGuestRegistration({ slug, mode, details: { ...details, preferredBatchId: null } }, current?.token ?? null);
     (await cookies()).set(guestCookieName(slug), `${result.registrationId}.${result.token}`, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

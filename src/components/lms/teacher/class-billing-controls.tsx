@@ -12,7 +12,8 @@ import {
   verifyLegacyDues,
 } from "@/app/(account)/teacher/class-billing-actions";
 import { FormAlert } from "@/components/forms/form-alert";
-import { ActionDialog, Field } from "@/components/lms/teacher/batch-controls";
+import { ActionDialog } from "@/components/lms/teacher/batch-controls";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

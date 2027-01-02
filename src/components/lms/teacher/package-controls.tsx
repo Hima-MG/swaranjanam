@@ -6,10 +6,10 @@ import { useState } from "react";
 
 import { activatePackage, cancelPackage, createPackage, recordAdjustment } from "@/app/(account)/teacher/billing-actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/loading-state";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -27,19 +27,6 @@ import {
   type PackageType,
   type PricePlan,
 } from "@/lib/lms/billing";
-
-function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-sm font-medium text-brown">
-        {label}
-      </Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
 
 function newRequestKey() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto

@@ -20,7 +20,8 @@ export async function saveMyRegistration(
 ): Promise<ActionResult<{ registrationId: string; initialAmountMinor: number }>> {
   return runAction("saveMyRegistration", async () => {
     const user = await requireActionUser("student");
-    const result = await saveRegistration(user, { slug, mode, details });
+    // The academy assigns batches: a batch id in the request is never accepted.
+    const result = await saveRegistration(user, { slug, mode, details: { ...details, preferredBatchId: null } });
     await writeAudit(user, {
       action: result.outcome === "created" ? "registration.create" : "registration.update",
       targetType: "registration",

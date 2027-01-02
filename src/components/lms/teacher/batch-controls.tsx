@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { addBatchMember, createBatch, deleteBatch, removeBatchMember, scheduleBatchClass, transferBatchMember, updateBatch } from "@/app/(account)/teacher/batch-actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,19 +17,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { WEEKDAY_LABELS, WEEKDAYS, type WeeklySchedule } from "@/lib/lms/registration";
 import type { ActionResult } from "@/lib/lms/types";
-
-export function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-sm font-medium text-brown">
-        {label}
-      </Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
 
 function todayInIndia() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -150,7 +138,7 @@ export function BatchFormDialog({
         )
       }
       title={existing ? "Edit batch" : "Create a batch"}
-      description="No limit on learners. Only active members can see the batch's Meet link, in their own dashboard."
+      description="The number of learners is limited by the course's maximum batch capacity (Course management → Pricing). Only active members can see the batch's Meet link, in their own dashboard."
     >
       <form
         className="-mx-1 flex max-h-[72vh] flex-col gap-4 overflow-y-auto px-1 pb-1"

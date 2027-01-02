@@ -5,10 +5,10 @@ import { useState } from "react";
 
 import { cancelClass, recordClassOutcome, scheduleClass, updateClass } from "@/app/(account)/teacher/class-actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { Field } from "@/components/lms/teacher/field";
 import { useServerAction } from "@/components/lms/use-server-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/loading-state";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -24,17 +24,6 @@ export interface EditableClass {
   endTime: string;
   meetUrl: string;
   notes: string | null;
-}
-
-function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-sm font-medium text-brown">{label}</Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
 }
 
 function todayInIndia() {

@@ -73,6 +73,17 @@ export async function getActiveEnrollment(studentId: string, courseId: string): 
 }
 
 /**
+ * Courses whose enrolment the academy has explicitly REVOKED for this student.
+ * Batch membership and billing are deliberately kept on revocation (so access can
+ * be restored), so every batch, class and material read must check this as well.
+ * A course with no enrolment record is not "revoked".
+ */
+export async function revokedCourseIds(studentId: string): Promise<Set<string>> {
+  const snapshot = await col("enrollments").where("studentId", "==", studentId).get();
+  return new Set(snapshot.docs.filter((d) => d.get("status") === "revoked").map((d) => String(d.get("courseId") ?? "")));
+}
+
+/**
  * Whether the student's class billing for this course is suspended (an invoice
  * unpaid after its payment deadline). Reversible: lifted after verified payment.
  * Reads the deterministic account ids directly (ba_{student}_{course}_{mode}).

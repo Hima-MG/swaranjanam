@@ -7,8 +7,9 @@
 import assert from "node:assert/strict";
 import { createHmac, generateKeyPairSync, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const PROJECT = "demo-swaranjanam";
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
@@ -410,7 +411,7 @@ describe("reliability, secrets and access", () => {
   });
 
   test("API keys stay server-side: no client module reaches the email transport or reads RESEND_API_KEY", () => {
-    const root = new URL("../../src/", import.meta.url).pathname;
+    const root = fileURLToPath(new URL("../../src/", import.meta.url));
     const files = [];
     const walk = (dir) => {
       for (const f of readdirSync(dir)) {
@@ -428,7 +429,7 @@ describe("reliability, secrets and access", () => {
     for (const f of files) assert.ok(!readFileSync(f, "utf8").includes("NEXT_PUBLIC_RESEND"), f);
     const transport = readFileSync(join(root, "lib/notifications/transport.ts"), "utf8");
     assert.match(transport, /^import "server-only";/);
-    assert.equal(files.filter((f) => readFileSync(f, "utf8").includes("RESEND_API_KEY")).map((f) => f.slice(root.length)).join(), "lib/notifications/transport.ts");
+    assert.equal(files.filter((f) => readFileSync(f, "utf8").includes("RESEND_API_KEY")).map((f) => relative(root, f).split(sep).join("/")).join(), "lib/notifications/transport.ts");
   });
 
   test("access: each student sees and updates only their own notifications; teachers and signed-out users are refused", async () => {

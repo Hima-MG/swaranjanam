@@ -54,3 +54,17 @@ export function sanitizeNextPath(value: string | null | undefined): string | nul
   }
   return value;
 }
+
+/**
+ * Where to go after signing in: `next` when it is inside the user's own area or
+ * is a receipt (receipts live outside both areas, are linked from emails, and
+ * check their owner themselves); otherwise the role's home page.
+ */
+export function signInDestination(role: Role, next: unknown): string {
+  const home = ROLE_HOME[role];
+  const path = sanitizeNextPath(typeof next === "string" ? next : null);
+  // Compare the normalised path, so "/dashboard/../teacher" is not mistaken for the user's own area.
+  const pathname = path ? new URL(path, "https://site.invalid").pathname : null;
+  if (path && pathname && (pathname === home || pathname.startsWith(`${home}/`) || pathname.startsWith("/receipts/"))) return path;
+  return home;
+}

@@ -30,7 +30,7 @@ export function enrolmentChoices(fee: PublicCourseFees): EnrolmentChoice[] {
       rate: shared ? `${formatMoney(r.perLearnerMinor)} per person · ${formatMoney(r.sessionMinor)} per ${unit}` : `${formatMoney(r.perLearnerMinor)} per ${unit}`,
       initial: `Pay ${formatMoney(r.sessionMinor)} now`,
       detail: `${
-        type === "batch" ? "Small group (up to 5 students)." : type === "individual" ? "One-to-one with the teacher." : type === "shared_batch" ? "Two learners in a small group (2 of the 5 places)." : "Two learners together with the teacher."
+        type === "batch" ? "Small group — the academy assigns your batch." : type === "individual" ? "One-to-one with the teacher." : type === "shared_batch" ? "Two learners in a small group (2 places in the batch)." : "Two learners together with the teacher."
       } The initial payment covers your first eligible ${unit}. Future payments are calculated monthly based on billable ${units}${
         shared ? ` (${formatMoney(r.sessionMinor)} each, for both learners)` : ` (${formatMoney(r.sessionMinor)} each)`
       }, invoiced on the last day of the month and due within 3 days.`,

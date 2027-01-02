@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 
-import { NO_ROLE_MESSAGE, ROLE_HOME, SESSION_COOKIE_NAME, sanitizeNextPath } from "@/lib/auth/constants";
+import { NO_ROLE_MESSAGE, SESSION_COOKIE_NAME, signInDestination } from "@/lib/auth/constants";
 import { rejectCrossSiteRequest } from "@/lib/auth/csrf";
 import { authLog, describeError } from "@/lib/auth/diagnostics";
 
@@ -94,9 +94,7 @@ export async function POST(request: Request) {
     });
 
     // Only honour `next` when it points inside the user's own area.
-    const home = ROLE_HOME[user.role];
-    const next = sanitizeNextPath(typeof body.next === "string" ? body.next : null);
-    const redirectTo = next && (next === home || next.startsWith(`${home}/`)) ? next : home;
+    const redirectTo = signInDestination(user.role, body.next);
 
     authLog("session.create", "ok", { role: user.role, redirectTo });
     return Response.json({ redirectTo, role: user.role });

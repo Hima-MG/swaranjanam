@@ -124,6 +124,7 @@ async function createOrReuseOrder(
     guestRegistrationId: owner.guestRegistrationId,
     amountMinor,
     currency: "INR",
+    description,
     status: "created",
     paymentId: null,
     createdAt: FieldValue.serverTimestamp(),
